@@ -116,7 +116,7 @@ class Judge(unittest.TestCase):
             self.assertEqual(load(str(p)), [{"id": "x"}])
             p.write_text(json.dumps([{"id": "y"}]), encoding="utf-8")
             self.assertEqual(load(str(p)), [{"id": "y"}])
-        self.assertEqual(repo_of("Maguro-JP/DigiMon の long-dev。docs/ROADMAP.md を読む"), "DigiMon")
+        self.assertEqual(repo_of("Maguro-JP/Repo-A の long-dev。docs/ROADMAP.md を読む"), "Repo-A")
         self.assertIsNone(repo_of("docs/ROADMAP.md だけ"))
 
     def test_failed_without_a_reason_is_checked_before_nudging(self):
