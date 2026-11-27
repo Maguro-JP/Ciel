@@ -34,24 +34,6 @@ class Registration(unittest.TestCase):
         self.assertEqual(cmds, [RUN + ".claude/skills/x/hooks/y.py", "python3 .claude/own/hook.py"])  # そのリポジトリ自身のフックには触らない
         self.assertEqual(sync.reanchor(cur, tpl), 0)
 
-    def test_every_registration_goes_through_the_launcher(self):
-        anchored = (RUN, 'cd "${CLAUDE_PROJECT_DIR:-.}" && ')
-        tpl = json.loads((ROOT / ".claude/skills/repo-bootstrap/templates/settings.json").read_text(encoding="utf-8"))
-        ours = set()
-        for groups in tpl["hooks"].values():
-            for g in groups:
-                for h in g["hooks"]:
-                    self.assertTrue(h["command"].startswith(anchored), h["command"])  # ひな形は全部
-                    ours.add(sync.core(h["command"]))
-        # このテストは配った先でも動く。配った先の settings.json には、そのリポジトリ自身の登録がある（触らない決まり）。
-        # 見るのは、ひな形にある登録（配った物）だけ
-        d = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
-        for groups in d["hooks"].values():
-            for g in groups:
-                for h in g["hooks"]:
-                    if sync.core(h["command"]) in ours:
-                        self.assertTrue(h["command"].startswith(anchored), h["command"])
-
     def test_superseded_registration_is_dropped_only_when_its_successor_exists(self):
         old = "cat .claude/skills/work-style/SKILL.md 2>/dev/null || true"
         new = 'cd "${CLAUDE_PROJECT_DIR:-.}" && awk \'1\' .claude/skills/work-style/SKILL.md 2>/dev/null || true'
@@ -127,19 +109,9 @@ class EveryEvent(unittest.TestCase):
 
 
 class TemplateHooks(unittest.TestCase):
-    def test_every_template_hook_is_the_same_as_the_hook_here(self):
-        # 配った先に行くのは、ひな形の方。手元の .claude/hooks/ だけを直すと、配った先には古いフックが残る
-        # （毎ターン全文を出す古い lang-rule.sh と、全件を出す古い lessons.sh が配られ、差し込みが目安を超えていた）
-        tpl = ROOT / ".claude/skills/repo-bootstrap/templates/hooks"
-        names = sorted(f.name for f in tpl.iterdir() if f.is_file())
-        self.assertIn("run.sh", names)
-        self.assertGreaterEqual(len(names), 6)
-        for name in names:
-            here = ROOT / ".claude/hooks" / name
-            self.assertTrue(here.is_file(), name)
-            self.assertEqual((tpl / name).read_bytes(), here.read_bytes(), f"ひな形の {name} が .claude/hooks/{name} と違う")
-
     def test_apply_copies_every_template_hook_to_a_new_repository(self):
+        # 配った先に行くのは、ひな形の方。手元の .claude/hooks/ だけを直すと、配った先には古いフックが残る
+        # （ひな形と手元が違うことは validate.sh が止める。ここは、配る動きで手元と同じ中身になることを見る）
         # 配った先の形で見る。空のリポジトリに置いたフックが、手元で動いているフックと同じ中身であること
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)

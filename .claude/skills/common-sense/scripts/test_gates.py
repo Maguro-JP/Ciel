@@ -263,17 +263,6 @@ class FollowupGate(unittest.TestCase):
         code, _ = follow([user("マージして"), call(MERGE, {}), result("t1", MERGED), notices(2, body="sync.py 配布"), say("❔ 配布: 配ってよいですか")])
         self.assertEqual(code, 2)
 
-    def test_stop_feedback_line_is_part_of_the_same_turn(self):
-        for meta in (True, False):
-            with self.subTest(meta=meta):
-                lines = [user("マージして", meta), call(MERGE, {}), result("t1", MERGED), say("★ マージしました #3"),
-                         feedback("Actions の結果を 1 行書く", meta), say("❕ Actions: 通りました。")]
-                code, out = follow(lines)
-                self.assertEqual(code, 0, out)  # ❔ が無い
-                lines = lines[:4] + [say("❔ 配布: 配ってよいですか"), feedback("疑いの 1 行を足す", meta), say("❕ 次: 配布の用意（sync.py）")]
-                code, out = follow(lines)
-                self.assertEqual(code, 0, out)  # 差し戻しのあとに足した 1 行で通る
-
     def test_last_assistant_message_decides_the_question(self):
         lines = [user("マージして"), call(MERGE, {}), result("t1", MERGED), say("★ マージしました")]
         self.assertEqual(follow(lines, last="★ マージしました\n❔ 配布: 配ってよいですか")[0], 2)

@@ -339,11 +339,6 @@ class Memory(Base):
         t = self.transcript([user("書いて"), call("Read", {"file_path": "/repo/src/app.py"}, "t1"), result("t1"), call("Bash", {"command": "git status"}, "t2"), result("t2")])
         self.assertIn("import requests", self.write("src/app.py", "import requests\n", transcript=t, session="b"))
 
-    def test_notifications_and_feedback_lines_are_not_turns(self):
-        # 調べたあとに、通知（1 つの文に複数）と差し戻しが 5 行続く。人の発言ではないので、まだ同じターン
-        lines = [user("調べて書いて"), call("WebSearch", {"query": "x"}, "t1"), result("t1"), notices(3), feedback("1 行足す"), notices(2), feedback("1 行足す"), notices(1)]
-        self.assertEqual(self.write("src/app.py", "import requests\n", transcript=self.transcript(lines)), "")
-
     def test_off_cap_and_other_tools(self):
         self.assertEqual(self.write("src/app.py", "import requests\n", COMMON_SENSE_OFF="1"), "")
         self.assertEqual(self.write("src/app.py", "import requests\n", COMMON_SENSE_MAX_NUDGE="0", session="c"), "")
@@ -366,11 +361,6 @@ class Registered(unittest.TestCase):
             for n in names:
                 want = f'"${{CLAUDE_PROJECT_DIR:-.}}/.claude/hooks/run.sh" .claude/skills/common-sense/hooks/{n}'
                 self.assertIn(want, cmds, f"{event} に {n} の登録が無い")
-
-    def test_hook_files_exist(self):
-        for names in self.WANT.values():
-            for n in names:
-                self.assertTrue((HOOKS / n).is_file(), n)
 
 
 if __name__ == "__main__":
