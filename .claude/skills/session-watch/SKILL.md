@@ -20,10 +20,14 @@ python3 .claude/skills/session-watch/scripts/judge.py --sessions sessions.json -
 ```
 
 3. 処置する。`actions.json` の順に、消す（archive）→ 無効にする（disable）→ 催促（nudge）
+   落ちたと出たものは、催促の前に `get_session` の `post_turn_summary.status_detail` を見る。weekly limit か rejected なら待機。
+   一覧に理由が無いものは判定が「理由を見る」（actions の check）になるので、`get_session` で取った理由を
+   `details.json`（`{"<セッションの id>": "<status_detail>"}`）に書き、`--details details.json` を付けて 2 を流し直す
 
 | 判定 | 根拠 | 処置 |
 |---|---|---|
 | サボり | 有効なルーティンに紐づき、直近の実行は成功なのに、そのリポジトリのデフォルトブランチにルーティンの間隔の分（毎日なら 3 日、週 1 回なら 8 日、月 1 回なら 32 日。cron から読む）コミットが無い | 催促。`fire_trigger` の text に「前回から成果が無い。今日の分を進める」 |
+| 理由を見る | `status_bucket` が FAILED で、一覧に理由が無く `--details` にも無い | 催促しない。`get_session` の `status_detail` を取り、`--details` で渡して流し直す |
 | 落ちた | `status_bucket` が FAILED で、理由が上限ではない | 催促。ルーティンがあれば `fire_trigger`。無ければ 1 回きりのルーティン（下）で起こす。AI が立てて落ちたまま 3 日以上でルーティンが無ければ「無駄」 |
 | 答え待ち | BLOCKED か REQUIRES_ACTION | 問いが PR・マージ・push・リリースの確認なら待機（ユーザーの ❔ の返事でしか進まない。催促しない）。それ以外で AI が立てたものなら催促（「戻せる判断はデフォルトで進め、戻せないものは pending.md に書いて次へ」）。人のセッションなら待機 |
 | 動いたまま止まっている | RUNNING のまま 1 日以上動きが無い | 1 日で待機、3 日で `interrupt_session` で止めてから催促（AI が立てたものだけ。人のセッションは止めない） |
@@ -54,7 +58,7 @@ python3 .claude/skills/session-watch/scripts/judge.py --sessions sessions.json -
 
 | 何 | すること |
 |---|---|
-| `scripts/judge.py` | 一覧から判定と処置を出す。`--days`（サボりと無駄の日数、既定 3。週 1 回のルーティンは 8 日、月 1 回は 32 日で見る）。clone はデフォルトで取り直す（`--no-fetch` で止める。取り直さないと古い clone で動いているものがサボりに見える） |
+| `scripts/judge.py` | 一覧から判定と処置を出す。`--details`（落ちた理由の対応）、`--days`（サボりと無駄の日数、既定 3。週 1 回のルーティンは 8 日、月 1 回は 32 日で見る）。clone はデフォルトで取り直す（`--no-fetch` で止める。取り直さないと古い clone で動いているものがサボりに見える） |
 | `scripts/test_judge.py` | 作った一覧と一時的なリポジトリで、判定と処置を確かめる |
 
 ## 他のスキルとの関係
