@@ -49,7 +49,7 @@ if bad or len(lines) > 3:
     sample = (bad or lines)[0][:60]
     print(f"feedback-session: 会話に出す行は ★成果物 ↩返事 ❕1行報告 ❔質問 の4種類だけ（{len(lines)} 行、例: {sample}）。"
           f"了解・経過・予定は書かず、ツールを呼ぶ間に文を書かない。"
-          f"「★ {topic} N回目: <何を変えてどうなったか1行>」に書き直す。成果物が無ければ「❕ {topic}: 落ちた N 件（<種類>）」。",
+          f"「★ {topic}: <何を変えてどうなったか1行>」に書き直す。成果物が無ければ「❕ {topic}: 落ちた N 件（<種類>）」。",
           file=sys.stderr)
     sys.exit(2)
 PY
