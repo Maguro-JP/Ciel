@@ -11,8 +11,8 @@
 - 変更履歴は Keep a Changelog 1.1.0 に形がある。新しい版が先頭、日付を書く、バグ修正は Fixed、脆弱性は Security、使ってはいけない版は見出しに YANKED を付ける（https://keepachangelog.com/en/1.1.0/ 、MIT、2026-11-21）
 - Tauri の版は、tauri.conf.json の version に書くのが勧められていて、書いていなければ src-tauri の Cargo.toml の版が使われる。v2 で package.version が先頭に移った（Tauri の公式の文書の Versioning と Tauri 2.0 の節、Context7 経由、2026-11-21）
 - Claude Code のフックの事実（https://code.claude.com/docs/en/hooks 、2026-11-21）。UserPromptSubmit と SessionStart は、標準出力の文が文脈に入る。PostToolUse は「ツールが成功したあと」に動き、文は additionalContext で返す。Bash の tool_response は stdout、stderr、interrupted、isImage を持つ。失敗は PostToolUseFailure に来るが、配る登録には無い
-- 動かして確かめた: 確認のフック（pr_gate.py）は、❔ の行に「PR」「マージ」「push」「出し」のどれかと、リポジトリの名前か PR の番号があることと、直後の人の返事を見る。1 行の ❔ に返事があれば、PR の作成・通知のあとのマージ・Release・タグの 4 つとも通った。返事が無いとき、止める返事のときは、終了コード 2 で止まった
-- 動かして確かめた: Actions の順番のフック（ci_gate.py）は、❔ の行に「マージして」があって PR の番号が無いと差し戻す。「マージまで進めて」と書いた同じ行は通った。言い方で結果が変わる
+- 動かして確かめた: 確認のフック（pr_gate.py）は、❓ の行に「PR」「マージ」「push」「出し」のどれかと、リポジトリの名前か PR の番号があることと、直後の人の返事を見る。1 行の ❓ に返事があれば、PR の作成・通知のあとのマージ・Release・タグの 4 つとも通った。返事が無いとき、止める返事のときは、終了コード 2 で止まった
+- 動かして確かめた: Actions の順番のフック（ci_gate.py）は、❓ の行に「マージして」があって PR の番号が無いと差し戻す。「マージまで進めて」と書いた同じ行は通った。言い方で結果が変わる
 - 動かして確かめた: `gh release create --help` のように、作らずに読むだけの呼び出しも、pr_gate.py の Release の判定に当たって止まる
 - 読んでいない物: bobmatnyc/claude-mpm-skills の `emergency-release-workflow` は、一覧のページの要約だけを読み、本文は取れなかった。gonimar の `hotfix` と Comfy-Org/ComfyUI_frontend の `red-green-fix` は、検索の結果の断片だけを見た。この 3 つは取り込んでいない
 
@@ -42,7 +42,7 @@ X.Y.Z でない版（先行版のマークの付いた版）は上げない。Re
 
 別の編集の差し戻し（Stop。入力は帳簿、会話の記録、最後の返答。出力は通す（0）か差し戻す（2 と 1 行））。
 1. stop_hook_active が真か、帳簿に止める致命的が無いか、記録の読み手（common-sense）が無ければ通す
-2. 返答に「❕ バグ: 」の行があれば通す
+2. 返答に「🔵 バグ: 」の行があれば通す
 3. 最後のターンの呼び出しを順に見る。その節の番号がある、帳簿を書き換えた（Edit か bugs.py の --add と --set が成功）、なら通す
 4. 成功した編集のうち、リポジトリの外、記録（docs/reports、docs/knowledge、LESSONS.md）、修正のブランチ（名前に `fix`、`hotfix`、`bug`）にあるファイルを除く
 5. 残りがあれば差し戻す
@@ -82,6 +82,6 @@ X.Y.Z でない版（先行版のマークの付いた版）は上げない。Re
 - 実際の会話の記録（親の 1 本と、subagent の 3 本のコピー。人の発言 9、Bash の結果 273、うち失敗 9）に判定を当てた出力: 発言の当たり 0（決まりを言う発言と、依頼文 3 本には出ない）、クラッシュのマーク 0。記録には、テストが落ちたときの Traceback と、ソースの表示が入っているが、どれも知らせなかった。本物のクラッシュは記録に無かったので、当たる側は作った入力（Python、Rust、Go、Node、ログ）で見た
 - 差し込みの量（measure_hooks.py）: `SessionStart 合計 3848 文字（目安 5000）: 目安内`、`UserPromptSubmit 合計 1065 文字（目安 1200）: 目安内`。普段のターンと、帳簿の無いリポジトリでは、bug-first の 2 行は 0 文字。バグの報告のターン（「保存したらクラッシュする」）は合計 958 文字で、うち bug-first が 51 文字。帳簿に致命的と重いが 1 件ずつあるセッションの始めは 115 文字
 - 目安を超える発言が 1 つあった。バグ修正の決まりそのものを言う発言（優先、バグ、致命的、修正版の語が並ぶ）は、skill-nudge.sh の行が 4 つ重なって合計 1243 文字になる。bug-first の行を 73 文字に縮めたが、残りはほかのスキルの行
-- 確認のフックとの関係を、作った会話の記録で確かめた出力: ❔ のターンの Stop フック（done_check、ci_gate、reread_check、terms_check、guess_gate）は全部 `exit (0, '')`。返事のあとの pr_gate は、PR の作成・マージ・Release・タグの push が `(0, '')`。返事が無いときは `2`
+- 確認のフックとの関係を、作った会話の記録で確かめた出力: ❓ のターンの Stop フック（done_check、ci_gate、reread_check、terms_check、guess_gate）は全部 `exit (0, '')`。返事のあとの pr_gate は、PR の作成・マージ・Release・タグの push が `(0, '')`。返事が無いときは `2`
 - 配った先の形（そのリポジトリ自身の登録と許可がある settings.json、帳簿は無い）のコピーに sync.py で配り、そこで動かした出力: `test_bugs.py exit 0 | Ran 21 tests in 0.399s  OK`、`test_version.py exit 0 | Ran 17 tests in 0.368s  OK`、`test_hooks.py exit 0 | Ran 45 tests in 1.961s  OK`、`hooks-smoke exit 0 | フックの誤り 0`。フックの 4 つの登録は無害な入力で `exit 0 出力 0 文字`。そのリポジトリ自身の許可（`permissions`）は、配る前のまま残った
 - precheck で 1 件落ちた。テストに入れた 4 つ組の版の例が、content-audit のグローバルアドレスの検出に当たった（`確認 ciel ed9fc3d base=origin/main: 落ちた 50/51`）。例を日付の形の版に替えたあとは `確認 ciel efd3c0f base=origin/main: 通った 54/54`。差分の検査は、HEAD との差分だけでなく、main ブランチとの差分に当てる

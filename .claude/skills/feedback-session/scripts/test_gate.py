@@ -2,7 +2,7 @@
 """Stop フックの gate.sh を、マークを置いた一時のディレクトリと会話の記録を作って動かして確かめる。
 
 この道具が守る決まりは、マーク（.claude/feedback-session か .claude/quiet）のあるセッションで、会話に出す行を
-★ ↩ ❕ ❔ で始まる 3 行以内にすること。戻ると、了解や経過の文が会話に流れ続ける。
+★ ↩ 🔵 ❓ で始まる 3 行以内にすること。戻ると、了解や経過の文が会話に流れ続ける。
 マークの無いセッションを止めると、関係の無い作業が止まるので、止めないことも見る。
 """
 
@@ -52,7 +52,7 @@ class Gate(unittest.TestCase):
 
     def test_stops_long_or_unmarked_replies_and_passes_short_marked_ones(self):
         self.mark()
-        code, err = self.stop([user("検索を直して"), say("★ 検索: 直しました。\n↩ 並べ替え: 足しました。\n❕ 検索: 落ちた 0 件。\n❔ 配布: 配ってよいですか")])
+        code, err = self.stop([user("検索を直して"), say("★ 検索: 直しました。\n↩ 並べ替え: 足しました。\n🔵 検索: 落ちた 0 件。\n❓ 配布: 配ってよいですか")])
         self.assertEqual(code, 2)
         self.assertIn("4 行", err)
         code, err = self.stop([user("検索を直して"), say("了解です。直します。")])
@@ -63,7 +63,7 @@ class Gate(unittest.TestCase):
 
     def test_texts_between_tool_calls_count_and_an_earlier_turn_does_not(self):
         self.mark("quiet")  # 自律の作業のマークでも同じ
-        mid = [user("調べて"), say("★ 調べます。\n❕ 1 件目。"), call("t1"), result("t1"), say("❕ 2 件目。\n❕ 3 件目。")]
+        mid = [user("調べて"), say("★ 調べます。\n🔵 1 件目。"), call("t1"), result("t1"), say("🔵 2 件目。\n🔵 3 件目。")]
         code, _ = self.stop(mid)
         self.assertEqual(code, 2)  # ツールの結果は人の発言ではない。途中の文も合わせて 4 行
         code, _ = self.stop([user("前の依頼"), say("了解です。\n進めます。\n書きます。\n終わります。")] + [user("次の依頼"), say("★ 次: 終わりました。")])

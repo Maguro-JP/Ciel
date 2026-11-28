@@ -40,7 +40,7 @@ description: README を魅せる形で書く・直すとき。「README を書�
 - リポジトリから読み取れる事実だけを書く。manifest（package.json、pyproject.toml、go.mod）、entrypoint、CI の設定、LICENSE、既存の README、画面が根拠
 - 根拠の無い物は書かない。無いバッジ、無い install コマンド、無い API、無い環境変数、無いベンチマーク、無いスクリーンショットを作らない。足りなければ省く
 - 書くか迷ったら省く。省くより作る方が信用を削る
-- ユーザーが言っていない値（名前、対象、文言）を決めたら「私の推測」と書き、直したあとに ❔ で 1 行聞く
+- ユーザーが言っていない値（名前、対象、文言）を決めたら「私の推測」と書き、直したあとに ❓ で 1 行聞く
 - 既存の README に良い文があれば残す。間違い、古い、重複だけ直す
 
 ## 手順
@@ -51,7 +51,7 @@ description: README を魅せる形で書く・直すとき。「README を書�
 4. スクリーンショットを撮る。画面があるなら `scripts/shot.py <URL か HTML> docs/images/<名前>.png` で撮り、README の上に置く。画面が無ければ図か、使う所のコード
 5. 検査する。`scripts/readme_check.py` で 10 項目を見る。NG を直し、点数を 10/10 にする。注意は目安
 6. 公開前の連携。README と画像を、secret-leak-check の `scan.py --tree`、content-audit の `audit.py --tree`（非公開の名前、メール、ID、費用、スクリーンショットに写った物）、ja-proofread の `proofread.py`、docs-upkeep の `docs_check.py`（壊れたリンク、無いファイル）に通す。precheck が README の差分に点数を注意で出す
-7. 出す。★ で README の場所と点数を 1 行。PR とマージは solo-pr-flow（❔ への返事のあと）
+7. 出す。★ で README の場所と点数を 1 行。PR とマージは solo-pr-flow（❓ への返事のあと）
 
 ## スクリプト
 

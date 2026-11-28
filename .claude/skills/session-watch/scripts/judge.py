@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 LIMIT = re.compile(r"weekly limit|rate limit|rejected|上限", re.I)
-# PR を作る・マージする・main に push する確認は、ユーザーの ❔ への返事でしか進まない（pr_gate）。催促しても動かないので待つ
+# PR を作る・マージする・main に push する確認は、ユーザーの ❓ への返事でしか進まない（pr_gate）。催促しても動かないので待つ
 PR_WAIT = re.compile(r"\bPRs?\b|マージ|\bmerge\b|\bpush\b|\bmain\b|リリース|\brelease\b|タグ", re.I)
 REPO = re.compile(r"\b([\w.-]+)/([\w.-]+)\b")
 AI_TAGS = ("feedback-session:", "ciel:", "config:meta-mcp-own-entry")
@@ -153,7 +153,7 @@ def judge(sessions, triggers, now, clones=None, days=3, fetch=False, details=Non
         if "BLOCKED" in bucket or "REQUIRES_ACTION" in status:
             need = str(summ.get("needs_action") or detail)
             if PR_WAIT.search(need):
-                verdict, why, act = "答え待ち", f"{idle} 日。PR の確認（{need[:60]}）", "待機（PR はユーザーの ❔ の返事でしか進まない。催促しない）"
+                verdict, why, act = "答え待ち", f"{idle} 日。PR の確認（{need[:60]}）", "待機（PR はユーザーの ❓ の返事でしか進まない。催促しない）"
             elif ai:
                 verdict, why, act = "答え待ち", f"{idle} 日。{need[:60]}", nudge("答え待ち")
             else:

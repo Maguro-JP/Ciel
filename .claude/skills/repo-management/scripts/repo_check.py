@@ -200,7 +200,7 @@ def stage_pr(root):
     state = Path(os.environ.get("PR_GATE_STATE") or Path.home() / ".claude" / "state" / "pr-gate")
     stamp = state / f"{repo_name(root)}.json"
     if not stamp.is_file():
-        return row(stage, "注意", "precheck の記録が無い", "PR の前に precheck.py を通し、❔ で返事を待つ（solo-pr-flow）")
+        return row(stage, "注意", "precheck の記録が無い", "PR の前に precheck.py を通し、❓ で返事を待つ（solo-pr-flow）")
     try:
         d = json.loads(stamp.read_text(encoding="utf-8"))
     except ValueError:

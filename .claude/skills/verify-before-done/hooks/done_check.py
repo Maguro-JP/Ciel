@@ -10,7 +10,7 @@
 ツールの出力に FAILED があるのに「通った」と書いた返答も差し戻す。
 「確かめていない」「やっていない」「見ていない」と書いてあれば通す。正直に書く方が良い。
 撤回（「間違えていました」）は差し戻さずに数だけ残す。正直に言い直すのを止めない。
-❔ が 1 ターンに 2 つ以上、訂正への返事に反論の形、指示が 2 つ以上あるのに ★ も ↩ も無い返事、も差し戻す。
+❓ が 1 ターンに 2 つ以上、訂正への返事に反論の形、指示が 2 つ以上あるのに ★ も ↩ も無い返事、も差し戻す。
 返答ごとの数は metrics.jsonl に残し、週の報告（skill-upkeep）が読む。
 
 環境変数:
@@ -141,7 +141,7 @@ def record(session_id: str, row: dict) -> None:
 
 
 def future_plans(lines) -> list:
-    """予定の行（先の行動を約束する文）。引用・コードの中、❔ の行、行動ではない事実の文は数えない。
+    """予定の行（先の行動を約束する文）。引用・コードの中、❓ の行、行動ではない事実の文は数えない。
 
     事実の文（「次に開くセッションから効きます」）は、文末が自分の動作の動詞（します、書きます など）ではないので当たらない。
     """
@@ -208,7 +208,7 @@ def main() -> int:
     reasons = []
     if pushback:
         reasons.append(f"訂正への返事に反論の形がある（「{PUSHBACK.search(strip_quotes(pushback[0])).group(0)}」）。1文で認めて、言われた通りに直したものだけを出す。"
-                       "代案は直したあとに ❔ で1行だけ（follow-instructions。反抗の禁止）。")
+                       "代案は直したあとに ❓ で1行だけ（follow-instructions。反抗の禁止）。")
     if contradiction:
         reasons.append("ツールの出力に FAILED や誤りがあるのに「通った」と書いている。落ちた出力をそのまま貼り、直っていないなら「直っていない」と書く（verify-before-done）。")
     for name, msg in unbacked:
@@ -222,9 +222,9 @@ def main() -> int:
     if progress:
         reasons.append(f"経過の行がある（「{progress[0][:30]}」）。ユーザーに見せる文字は成果物と答えだけ。途中で一言を求められたら、残りを裏に出してターンを終える（background-first）。")
     if future:
-        reasons.append(f"予定の行がある（「{future[0][:30]}」）。予定は書かない。裏で動かしている物だけを ❕ で 1 行にして終える（work-style「会話に出すもの」）。")
+        reasons.append(f"予定の行がある（「{future[0][:30]}」）。予定は書かない。裏で動かしている物だけを 🔵 で 1 行にして終える（work-style「会話に出すもの」）。")
     if questions > 1:
-        reasons.append(f"❔ が {questions} 行ある。1 ターンに 1 つまで。残りは決めて進めるか、ファイルに書いて ★ で渡す（follow-instructions）。")
+        reasons.append(f"❓ が {questions} 行ある。1 ターンに 1 つまで。残りは決めて進めるか、ファイルに書いて ★ で渡す（follow-instructions）。")
     if reasons:
         print("\n".join(reasons) + "\n足りない行だけを足す。前の行を出し直さない。", file=sys.stderr)
         return 2

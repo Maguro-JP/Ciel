@@ -103,7 +103,7 @@ class Gate(unittest.TestCase):
         # PR を作ったあとに、通知と Stop フックの差し戻しが挟まる。どちらも人の発言ではないので、作成は同じターンの中
         for between in ("<task-notification><task-type>queued-remote-notifications</task-type>", "Stop hook feedback:\n[command hook 9]: 疑いの行が無い"):
             code, out = self.stop([user("PR を作って"), assistant("", [tool]), tool_result(tid, '{"number": 12}'), assistant("★ PR #12"),
-                                   user(between), assistant("❕ 疑い: 無し")])
+                                   user(between), assistant("🔵 疑い: 無し")])
             self.assertEqual(code, 2, between)
             self.assertIn("購読", out)
 
@@ -112,10 +112,10 @@ class Gate(unittest.TestCase):
         tid = assistant("", [tool])["message"]["content"][0]["id"]
         # フックに止められた作成（エラー）。PR は無いので差し戻さない
         code, out = self.stop([user("PR を作って"), assistant("", [tool]), tool_result(tid, "PreToolUse:mcp__github__create_pull_request hook error: blocked", True),
-                               assistant("❕ 作成は止められた。")])
+                               assistant("🔵 作成は止められた。")])
         self.assertEqual(code, 0, out)
         # is_error が付かずに文だけが hook error の形でも同じ
-        code, out = self.stop([user("PR を作って"), assistant("", [tool]), tool_result(tid, "hook error: pr_gate blocked", False), assistant("❕ 止められた。")])
+        code, out = self.stop([user("PR を作って"), assistant("", [tool]), tool_result(tid, "hook error: pr_gate blocked", False), assistant("🔵 止められた。")])
         self.assertEqual(code, 0, out)
         # 成功した作成で購読が無ければ差し戻す
         code, out = self.stop([user("PR を作って"), assistant("", [tool]), tool_result(tid, '{"number": 12}'), assistant("★ PR #12")])
@@ -156,40 +156,40 @@ class Gate(unittest.TestCase):
         self.assertFalse(ci_state.latest(ci_state.read(p), 12)["stale"])
 
     def test_merge_question_before_actions(self):
-        code, out = self.stop([user("進めて"), assistant("❔ Repo: PR #12 をマージしてよいですか。")])
+        code, out = self.stop([user("進めて"), assistant("❓ Repo: PR #12 をマージしてよいですか。")])
         self.assertEqual(code, 2)
         self.assertIn("終わっていない", out)
-        code, out = self.stop([user("進めて"), assistant("❔ Repo: PR にして main にマージしてよいですか。")])
+        code, out = self.stop([user("進めて"), assistant("❓ Repo: PR にして main にマージしてよいですか。")])
         self.assertEqual(code, 2)
         self.assertIn("番号", out)
 
     def test_merge_question_after_actions_ok(self):
-        code, out = self.stop([user(event("check_suite.completed")), assistant("❕ Actions: PR #12 は通りました。\n❔ Repo: PR #12 をマージしてよいですか。")])
+        code, out = self.stop([user(event("check_suite.completed")), assistant("🔵 Actions: PR #12 は通りました。\n❓ Repo: PR #12 をマージしてよいですか。")])
         self.assertEqual(code, 0, out)
 
     def test_merge_question_after_push_is_blocked(self):
         code, out = self.stop([user(event("check_suite.completed")), user("直して"), assistant("直しました", [("Bash", {"command": "git push origin fix"})]),
-                               assistant("❕ Actions: 通った\n❔ Repo: PR #12 をマージしてよいですか。")])
+                               assistant("🔵 Actions: 通った\n❓ Repo: PR #12 をマージしてよいですか。")])
         self.assertEqual(code, 2)
         self.assertIn("push", out)
 
     def test_mentioning_merge_later_is_not_a_merge_question(self):
-        code, out = self.stop([user("進めて"), assistant("❔ Repo: ブランチを PR にしてよいですか。作ったら購読し、Actions の結果が来てからマージの ❔ を出します。")])
+        code, out = self.stop([user("進めて"), assistant("❓ Repo: ブランチを PR にしてよいですか。作ったら購読し、Actions の結果が来てからマージの ❓ を出します。")])
         self.assertEqual(code, 0, out)
 
     def test_no_actions_escape(self):
-        code, out = self.stop([user("進めて"), assistant("❔ Repo: PR #12 をマージしてよいですか（Actions は無い）。")])
+        code, out = self.stop([user("進めて"), assistant("❓ Repo: PR #12 をマージしてよいですか（Actions は無い）。")])
         self.assertEqual(code, 0, out)
 
     def test_result_not_written(self):
-        code, out = self.stop([user(event("check_suite.completed")), assistant("❕ 通知を読みました。")])
+        code, out = self.stop([user(event("check_suite.completed")), assistant("🔵 通知を読みました。")])
         self.assertEqual(code, 2)
         self.assertIn("結果", out)
-        code, out = self.stop([user(event("workflow_run.completed", "failure")), assistant("❕ Actions: PR #12 は落ちました。ci-triage で見ます。")])
+        code, out = self.stop([user(event("workflow_run.completed", "failure")), assistant("🔵 Actions: PR #12 は落ちました。ci-triage で見ます。")])
         self.assertEqual(code, 0, out)
 
     def test_stop_hook_active_passes(self):
-        code, _ = run_hook("ci_gate.py", {"transcript_path": write([user("x"), assistant("❔ PR #12 をマージ")]), "stop_hook_active": True})
+        code, _ = run_hook("ci_gate.py", {"transcript_path": write([user("x"), assistant("❓ PR #12 をマージ")]), "stop_hook_active": True})
         self.assertEqual(code, 0)
 
 
@@ -206,7 +206,7 @@ class MergeGate(unittest.TestCase):
         self.assertEqual(code, 0, out)
         code, out = self.pre([user(event("check_suite.completed", "failure")), user("お願い")])
         self.assertEqual(code, 2)
-        code, out = self.pre([assistant("❔ Repo: PR #12 をマージしてよいですか（Actions は無い）"), user("お願い")])
+        code, out = self.pre([assistant("❓ Repo: PR #12 をマージしてよいですか（Actions は無い）"), user("お願い")])
         self.assertEqual(code, 0, out)
 
     def test_passes_when_the_transcript_already_holds_the_call_being_judged(self):

@@ -263,7 +263,7 @@ class Odd(Base):
         self.assertIn("同じ失敗の 2 回目", self.failed_call(tid="f2", error=err))
 
     def test_blocked_twice_by_the_same_hook_for_the_same_reason(self):
-        why = "PreToolUse:mcp__github__merge_pull_request hook error: [command hook 1]: 確認が無い。❔ を出して返事を待つ"
+        why = "PreToolUse:mcp__github__merge_pull_request hook error: [command hook 1]: 確認が無い。❓ を出して返事を待つ"
         merge = "mcp__github__merge_pull_request"
         t = self.transcript([user("マージして"), call(merge, {"pullNumber": 3}, "m1"), result("m1", why, True),
                              call(merge, {"pullNumber": 3, "merge_method": "squash"}, "m2"), result("m2", why, True)])

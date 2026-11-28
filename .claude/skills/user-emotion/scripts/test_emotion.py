@@ -61,7 +61,7 @@ class Emotion(unittest.TestCase):
             self.assertEqual(run("<task-notification>x</task-notification>", state=d)[1], "")
             t = Path(d) / "t.jsonl"
             rows = [{"type": "user", "message": {"content": "Ciel の PR #94 をマージして配って"}},
-                    {"type": "assistant", "message": {"content": [{"type": "text", "text": "❔ マージしてよいですか"}]}},
+                    {"type": "assistant", "message": {"content": [{"type": "text", "text": "❓ マージしてよいですか"}]}},
                     {"type": "user", "message": {"content": "Stop hook feedback: x"}},
                     {"type": "user", "message": {"content": "PR #94 をマージしろって言ってんじゃん"}}]
             t.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
