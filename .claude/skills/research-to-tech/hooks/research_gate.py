@@ -20,7 +20,7 @@ import sys
 
 RESEARCH = re.compile(r"^(WebSearch|WebFetch)$|^mcp__(Context7|Exa)__")
 EDIT = ("Edit", "Write", "MultiEdit", "NotebookEdit")
-ESCAPE = re.compile(r"^[❕🔵❗!]\s*調べ物[:：][^\n]*(知識にしない|残さない)", re.M)
+ESCAPE = re.compile(r"^[❕🔵❗!✅❌🟡]\s*調べ物[:：][^\n]*(知識にしない|残さない)", re.M)
 WINDOW = 3  # 何ターン前の調べ物まで見るか
 
 

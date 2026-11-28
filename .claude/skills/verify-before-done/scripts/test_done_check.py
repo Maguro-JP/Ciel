@@ -92,6 +92,9 @@ class DoneCheck(unittest.TestCase):
         code, err = self.run_hook("🔵 テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nFAILED (failures=1)",))
         self.assertEqual(code, 2)
         self.assertIn("FAILED", err)
+        # ✅ の印は、言葉が無くても「通った・終わった」の主張。ツールの出力に結果が要る
+        self.assertEqual(self.run_hook("✅ 検査: scripts/x.py", results=("ok",))[0], 2)
+        self.assertEqual(self.run_hook("✅ 検査: scripts/x.py", results=("Ran 7 tests\n\nOK",))[0], 0)
 
     def test_look_claim_needs_a_tool_call(self):
         code, err = self.run_hook("🔵 通知: 11 件を読みました。", tools=(), results=())

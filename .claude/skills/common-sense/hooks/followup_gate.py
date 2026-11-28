@@ -24,7 +24,7 @@ import _cs  # noqa: E402
 
 TABLE = Path(__file__).resolve().parent.parent / "references" / "followups.md"
 HEAD = "## 機械で見る組"
-NEXT_LINE = re.compile(r"^\s*[❕🔵❗!]\s*次[:：]\s*\S", re.M)
+NEXT_LINE = re.compile(r"^\s*[❕🔵❗!✅❌🟡]\s*次[:：]\s*\S", re.M)
 QUESTION = re.compile(r"^\s*[❔❓?]\s*\S", re.M)
 # PreToolUse のフックに止められた結果。is_error が付かない形でも文に出る
 BLOCKED = re.compile(r"hook error|PreToolUse[^\n]{0,60}(?:blocked|denied|returned)|blocking hook|<tool_use_error>", re.I)

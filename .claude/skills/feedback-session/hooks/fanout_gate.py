@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fanout_nudge import CHILD, SEQUENTIAL, count_instructions, user_forbids  # noqa: E402
 
-ESCAPE = re.compile(r"(?m)^[❕🔵❗!]\s*並列[:：]")
+ESCAPE = re.compile(r"(?m)^[❕🔵❗!✅❌🟡]\s*並列[:：]")
 SPLIT_TOOL = re.compile(r"^(Agent|Task|Workflow)$|create_session$")
 
 
