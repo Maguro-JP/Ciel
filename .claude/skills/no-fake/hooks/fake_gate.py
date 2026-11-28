@@ -45,9 +45,9 @@ RUN_EXT = fs.PY | fs.JS | {".vue", ".svelte", ".sh", ".bash", ".rs", ".go", ".rb
 SHAM_IDS = {"P04", "P06", "S01", "S03", "D03", "T02"}
 WEAK_IDS = {"T03", "T04", "T05", "T07", "T08", "W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08"}
 GONE_KINDS = {"関数", "クラス", "export", "ルート", "ファイル"}
-SHAM_LINE = re.compile(r"^\s*[❕!]\s*見せかけ[:：]\s*\S", re.M)
-WEAK_LINE = re.compile(r"^\s*[❕!]\s*(?:弱めた|消した)[:：]\s*\S", re.M)
-GONE_LINE = re.compile(r"^\s*[❕!]\s*消した[:：]\s*\S", re.M)
+SHAM_LINE = re.compile(r"^\s*[❕🔵❗!]\s*見せかけ[:：]\s*\S", re.M)
+WEAK_LINE = re.compile(r"^\s*[❕🔵❗!]\s*(?:弱めた|消した)[:：]\s*\S", re.M)
+GONE_LINE = re.compile(r"^\s*[❕🔵❗!]\s*消した[:：]\s*\S", re.M)
 NOT_RUN = re.compile(r"動かしていない|動かしていません|動かせていない|動かせない|動かせません|実行していない|実行していません|起動していない|起動していません"
                      r"|テストしていない|テストしていません|流していない|流していません|試していない|試していません|未実行")
 # ユーザーが頼んだ形。頼まれた置き場と、頼まれた削除は差し戻さない

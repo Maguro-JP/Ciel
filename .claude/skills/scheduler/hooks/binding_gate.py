@@ -24,7 +24,7 @@ import sys
 # 名前と、プロンプトの出だしだけを見る。見回りのプロンプトが本文で long-dev に触れても、継続開発とは見ない
 DEV = re.compile(r"long-dev|auto-dev|継続開発|長期開発|自動開発|自律開発|日次開発|週次の?開発|毎日の?開発", re.I)
 HEAD = 120
-ESCAPE = re.compile(r"^[❕!]\s*紐づけ[:：][^\n]*新しいセッション[^\n]*(?:ユーザーの指示|ユーザーのセッションが(?:無|な)い)", re.M)
+ESCAPE = re.compile(r"^[❕🔵❗!]\s*紐づけ[:：][^\n]*新しいセッション[^\n]*(?:ユーザーの指示|ユーザーのセッションが(?:無|な)い)", re.M)
 # 親が子に渡すプロンプトの出だし（feedback-session の fanout.py）。最初の発言がこれなら、AI が作った子のセッション
 CHILD = re.compile(r"親のセッションから分けた")
 SESSION_ID = re.compile(r"session_[0-9A-Za-z]{10,}")

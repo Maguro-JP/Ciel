@@ -39,7 +39,7 @@ def main() -> int:
         raw = open(path, encoding="utf-8", errors="replace").read()
     except OSError:
         return 0
-    if re.search(rf"[❔?][^\n]*#{int(n)}\b[^\n]*Actions\s*(は|が)\s*(無い|ない)", raw):
+    if re.search(rf"[❔❓?][^\n]*#{int(n)}\b[^\n]*Actions\s*(は|が)\s*(無い|ない)", raw):
         return 0
     last = ci_state.latest(st, int(n), repo)
     if last and last["status"] == "通った" and not last.get("stale"):

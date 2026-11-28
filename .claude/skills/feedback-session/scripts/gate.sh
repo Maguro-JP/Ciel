@@ -44,7 +44,7 @@ try:
 except Exception:
     sys.exit(0)
 lines = [l.strip() for t in texts for l in t.splitlines() if l.strip()]
-bad = [l for l in lines if l[0] not in "★⭐↩⏎❕❗❔❓"]
+bad = [l for l in lines if l[0] not in "★⭐↩⏎❕❗🔵❔❓"]
 if bad or len(lines) > 3:
     sample = (bad or lines)[0][:60]
     print(f"feedback-session: 会話に出す行は ★成果物 ↩返事 ❕1行報告 ❔質問 の4種類だけ（{len(lines)} 行、例: {sample}）。"

@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _bf  # noqa: E402
 
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
-ESCAPE = re.compile(r"^\s*[❕!]\s*バグ[:：]\s*\S", re.M)
+ESCAPE = re.compile(r"^\s*[❕🔵❗!]\s*バグ[:：]\s*\S", re.M)
 FIX_BRANCH = re.compile(r"(?:^|[/_-])(?:fix|hotfix|bugfix|bug)(?:$|[/_-])", re.I)
 RECORD = re.compile(r"(?:^|/)docs/(?:reports|knowledge)/|(?:^|/)LESSONS\.md$")
 LEDGER_EDIT = re.compile(r"bugs\.py\b[^\n;|&]*\s--(?:add|set)\b")

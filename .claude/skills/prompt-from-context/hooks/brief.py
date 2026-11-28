@@ -31,7 +31,7 @@ HINT = re.compile(
 )
 SYSTEMISH = re.compile(r"^\s*<|wake reason|task-notification|SYSTEM NOTIFICATION|system-reminder|hook (?:success|additional)|This session is being continued|Summary:")
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
-MARKS = "★⭐↩⏎❕❗❔❓"
+MARKS = "★⭐↩⏎❕❗🔵❔❓"
 
 
 def is_short(prompt: str) -> bool:
