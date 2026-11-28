@@ -83,13 +83,15 @@ class DoneCheck(unittest.TestCase):
         self.assertEqual(self.run_hook("🔵 配布: 8 本に配りました。", results=("   1a2b3c4..5d6e7f8  main -> main",))[0], 0)
 
     def test_commit_claim_needs_commit_output(self):
-        self.assertEqual(self.run_hook("✅ コミットしました。", results=("ok",))[0], 2)
-        self.assertEqual(self.run_hook("✅ コミットしました。", results=(" 2 files changed, 9 insertions(+)",))[0], 0)
+        self.assertEqual(self.run_hook("🔵 コミットしました。", results=("ok",))[0], 2)
+        self.assertEqual(self.run_hook("🔵 コミットしました。", results=(" 2 files changed, 9 insertions(+)",))[0], 0)
 
+    # 言葉の主張（コミットしました、通りました）の確かめは、印を 🔵 にして流す。✅ にすると、印の決まり（passmark）だけでも
+    # 差し戻されて、言葉の決まりが壊れても落ちなくなる
     def test_pass_claim_needs_pass_output_and_no_failure(self):
-        self.assertEqual(self.run_hook("✅ テストが通りました。scripts/x.py", results=("ok",))[0], 2)
-        self.assertEqual(self.run_hook("✅ テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nOK",))[0], 0)
-        code, err = self.run_hook("✅ テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nFAILED (failures=1)",))
+        self.assertEqual(self.run_hook("🔵 テストが通りました。scripts/x.py", results=("ok",))[0], 2)
+        self.assertEqual(self.run_hook("🔵 テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nOK",))[0], 0)
+        code, err = self.run_hook("🔵 テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nFAILED (failures=1)",))
         self.assertEqual(code, 2)
         self.assertIn("FAILED", err)
         # ✅ の印は、言葉が無くても「通った・終わった」の主張。ツールの出力に結果が要る
