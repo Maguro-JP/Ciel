@@ -52,7 +52,7 @@ class Gate(unittest.TestCase):
 
     def test_stops_long_or_unmarked_replies_and_passes_short_marked_ones(self):
         self.mark()
-        code, err = self.stop([user("検索を直して"), say("★ 検索: 直しました。\n↩ 並べ替え: 足しました。\n🔵 検索: 落ちた 0 件。\n❓ 配布: 配ってよいですか")])
+        code, err = self.stop([user("検索を直して"), say("★ 検索: 直しました。\n↩ 並べ替え: 足しました。\n❌ 検索: 落ちた 0 件。\n❓ 配布: 配ってよいですか")])
         self.assertEqual(code, 2)
         self.assertIn("4 行", err)
         code, err = self.stop([user("検索を直して"), say("了解です。直します。")])

@@ -103,7 +103,7 @@ class Gate(unittest.TestCase):
         # PR を作ったあとに、通知と Stop フックの差し戻しが挟まる。どちらも人の発言ではないので、作成は同じターンの中
         for between in ("<task-notification><task-type>queued-remote-notifications</task-type>", "Stop hook feedback:\n[command hook 9]: 疑いの行が無い"):
             code, out = self.stop([user("PR を作って"), assistant("", [tool]), tool_result(tid, '{"number": 12}'), assistant("★ PR #12"),
-                                   user(between), assistant("🔵 疑い: 無し")])
+                                   user(between), assistant("🟡 疑い: 無し")])
             self.assertEqual(code, 2, between)
             self.assertIn("購読", out)
 
@@ -164,12 +164,12 @@ class Gate(unittest.TestCase):
         self.assertIn("番号", out)
 
     def test_merge_question_after_actions_ok(self):
-        code, out = self.stop([user(event("check_suite.completed")), assistant("🔵 Actions: PR #12 は通りました。\n❓ Repo: PR #12 をマージしてよいですか。")])
+        code, out = self.stop([user(event("check_suite.completed")), assistant("✅ Actions: PR #12 は通りました。\n❓ Repo: PR #12 をマージしてよいですか。")])
         self.assertEqual(code, 0, out)
 
     def test_merge_question_after_push_is_blocked(self):
         code, out = self.stop([user(event("check_suite.completed")), user("直して"), assistant("直しました", [("Bash", {"command": "git push origin fix"})]),
-                               assistant("🔵 Actions: 通った\n❓ Repo: PR #12 をマージしてよいですか。")])
+                               assistant("✅ Actions: 通った\n❓ Repo: PR #12 をマージしてよいですか。")])
         self.assertEqual(code, 2)
         self.assertIn("push", out)
 
@@ -185,7 +185,7 @@ class Gate(unittest.TestCase):
         code, out = self.stop([user(event("check_suite.completed")), assistant("🔵 通知を読みました。")])
         self.assertEqual(code, 2)
         self.assertIn("結果", out)
-        code, out = self.stop([user(event("workflow_run.completed", "failure")), assistant("🔵 Actions: PR #12 は落ちました。ci-triage で見ます。")])
+        code, out = self.stop([user(event("workflow_run.completed", "failure")), assistant("❌ Actions: PR #12 は落ちました。ci-triage で見ます。")])
         self.assertEqual(code, 0, out)
 
     def test_stop_hook_active_passes(self):

@@ -63,7 +63,7 @@ class DoneCheck(unittest.TestCase):
         self.assertEqual(self.run_hook("❕ 疑い: 境界は動かしていない。", tools=())[0], 0)  # 疑いの行は経過ではない。古い印も受け付ける
 
     def test_honest_unverified_passes(self):
-        self.assertEqual(self.run_hook("🔵 設定を足しました。動かしては確かめていない。", tools=())[0], 0)
+        self.assertEqual(self.run_hook("🟡 設定を足しました。動かしては確かめていない。", tools=())[0], 0)
 
     def test_two_questions_are_blocked(self):
         code, err = self.run_hook("❓ A か B か。\n❓ いつまでに。")
@@ -83,13 +83,13 @@ class DoneCheck(unittest.TestCase):
         self.assertEqual(self.run_hook("🔵 配布: 8 本に配りました。", results=("   1a2b3c4..5d6e7f8  main -> main",))[0], 0)
 
     def test_commit_claim_needs_commit_output(self):
-        self.assertEqual(self.run_hook("🔵 コミットしました。", results=("ok",))[0], 2)
-        self.assertEqual(self.run_hook("🔵 コミットしました。", results=(" 2 files changed, 9 insertions(+)",))[0], 0)
+        self.assertEqual(self.run_hook("✅ コミットしました。", results=("ok",))[0], 2)
+        self.assertEqual(self.run_hook("✅ コミットしました。", results=(" 2 files changed, 9 insertions(+)",))[0], 0)
 
     def test_pass_claim_needs_pass_output_and_no_failure(self):
-        self.assertEqual(self.run_hook("🔵 テストが通りました。scripts/x.py", results=("ok",))[0], 2)
-        self.assertEqual(self.run_hook("🔵 テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nOK",))[0], 0)
-        code, err = self.run_hook("🔵 テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nFAILED (failures=1)",))
+        self.assertEqual(self.run_hook("✅ テストが通りました。scripts/x.py", results=("ok",))[0], 2)
+        self.assertEqual(self.run_hook("✅ テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nOK",))[0], 0)
+        code, err = self.run_hook("✅ テストが通りました。scripts/x.py", results=("Ran 7 tests\n\nFAILED (failures=1)",))
         self.assertEqual(code, 2)
         self.assertIn("FAILED", err)
         # ✅ の印は、言葉が無くても「通った・終わった」の主張。ツールの出力に結果が要る

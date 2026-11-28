@@ -51,4 +51,4 @@ skill-upkeep の物差しに「いらだちの回数」を足す。`metrics.json
 
 - 訂正されたときの手順（1 文で認めて、言われた通りに直す）: `follow-instructions`。このスキルは、その前に感情を読んで返答の量と確認の数を決める
 - 短い一言の読み取り（対象・やること・形）: `prompt-from-context`
-- 返答の形（★↩🔵❓、1 行）: `work-style`。失敗の記録: `lessons`
+- 返答の形（★↩❓✅❌🟡🔵、1 行）: `work-style`。失敗の記録: `lessons`

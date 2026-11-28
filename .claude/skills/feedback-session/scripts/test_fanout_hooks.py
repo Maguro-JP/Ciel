@@ -154,7 +154,7 @@ class Gate(unittest.TestCase):
         payload = transcript(self.t, THREE, 41)
         with open(self.t, "a", encoding="utf-8") as f:
             f.write(json.dumps({"type": "user", "message": {"content": "Stop hook feedback: 疑いの行が無い"}}, ensure_ascii=False) + "\n")
-            f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "🔵 疑い: 無し"}]}}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "🟡 疑い: 無し"}]}}, ensure_ascii=False) + "\n")
         self.assertEqual(self.gate(payload)[0], 2)
 
 

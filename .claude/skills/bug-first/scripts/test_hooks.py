@@ -388,7 +388,7 @@ class Nudge(Base):
 
     @unittest.skipUnless(HAS_CS, "common-sense（会話の記録の読み手）が無い")
     def test_failure_of_an_earlier_turn_is_not_brought_back(self):
-        lines = [user("動かして"), call("Bash", {"command": "python3 app/main.py"}, "f1"), result("f1", "Exit code 1\n" + TRACEBACK, True), say("🔵 落ちました。"),
+        lines = [user("動かして"), call("Bash", {"command": "python3 app/main.py"}, "f1"), result("f1", "Exit code 1\n" + TRACEBACK, True), say("❌ 落ちました。"),
                  user("状況は?"), call("Bash", {"command": "git status"}, "t1")]
         self.assertEqual(self.post(command="git status", stdout="On branch main\n", lines=lines), "")
 

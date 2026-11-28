@@ -48,7 +48,7 @@ long-dev は、auto-dev と報告を毎日起動する Routine を作るスキ�
 3. 開発: main から新しい作業ブランチ claude/DEV-<YYYYMMDD>（日付は JST）を切り、auto-dev L=<L> E=<E> <優先の指示>（PR の出し方は区分で決まる）
 月の最初の実行では、報告の前に tidy の「月に 1 回の整理整頓」（.claude/skills/tidy/SKILL.md）を行い、結果を月報に書く。平日だけの Routine なら月の最初の平日。
 回っている auto-dev があれば止めて、この指定で回し直す。
-会話に出す行は ★ ↩ 🔵 ❓ の4種類だけ（work-style）。長い報告は dev-report のファイルに書き、★ で URL を出す。ツールの間に文を書かない。
+会話に出す行は ★ ↩ ❓ ✅ ❌ 🟡 🔵 の7種類だけ（work-style）。長い報告は dev-report のファイルに書き、★ で URL を出す。ツールの間に文を書かない。
 ```
 
 ## 手順

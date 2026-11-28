@@ -88,8 +88,8 @@ class Words(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(guess_gate.guesses(text, ""))
         for text in ("通るはずがありません。", "3 ファイルのはずが 100 ファイルでした。", "この形で進めたいと思います。", "直そうと思います。",
-                     "確かめました。確かに通りました。", "`たぶん` という語を見ます。", "「たぶん」と書かない。", "🔵 疑い: たぶん設定が原因。",
-                     "🔵 おかしい: 3 件のはずです。実際は 100 件。", "↩ 読み取り: たぶん動くはずです、を受けて直します。", "手はずです。",
+                     "確かめました。確かに通りました。", "`たぶん` という語を見ます。", "「たぶん」と書かない。", "🟡 疑い: たぶん設定が原因。",
+                     "🟡 おかしい: 3 件のはずです。実際は 100 件。", "↩ 読み取り: たぶん動くはずです、を受けて直します。", "手はずです。",
                      "```\necho たぶん\n```", "> おそらく、と書いてあった"):
             with self.subTest(text=text):
                 self.assertEqual(guess_gate.guesses(text, ""), [])
@@ -104,7 +104,7 @@ class GuessGate(unittest.TestCase):
         code, out = guess([user("これは動く?"), say("★ たぶん動きます。")])
         self.assertEqual(code, 2)
         self.assertIn("たぶん", out)
-        self.assertIn("🔵 疑い", out)
+        self.assertIn("🟡 疑い", out)
         self.assertEqual(len(out.strip().splitlines()), 1)
 
     def test_any_lookup_in_this_turn_passes(self):
@@ -130,9 +130,9 @@ class GuessGate(unittest.TestCase):
     def test_doubt_line_with_a_reason_passes_and_without_a_reason_does_not(self):
         code, out = guess([user("動く?"), say("★ たぶん動きます。\n❕ 疑い: 配った先の環境は、権限が無く調べられない。")])
         self.assertEqual(code, 0, out)
-        code, out = guess([user("動く?"), say("★ 設定は直してあります。\n🔵 疑い: たぶん古い版では動かない。")])  # 推測の語が疑いの行の中だけ
+        code, out = guess([user("動く?"), say("★ 設定は直してあります。\n🟡 疑い: たぶん古い版では動かない。")])  # 推測の語が疑いの行の中だけ
         self.assertEqual(code, 0, out)
-        code, _ = guess([user("動く?"), say("★ たぶん動きます。\n🔵 疑い: 動かしていない。")])  # 調べられない理由が無い
+        code, _ = guess([user("動く?"), say("★ たぶん動きます。\n🟡 疑い: 動かしていない。")])  # 調べられない理由が無い
         self.assertEqual(code, 2)
 
     def test_asked_for_a_guess_passes(self):
@@ -142,7 +142,7 @@ class GuessGate(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_no_guess_no_block(self):
-        code, out = guess([user("直して"), call("Edit", {"file_path": "a.py"}), result("t1"), say("★ 直しました。\n🔵 疑い: 動かしていない。")])
+        code, out = guess([user("直して"), call("Edit", {"file_path": "a.py"}), result("t1"), say("★ 直しました。\n🟡 疑い: 動かしていない。")])
         self.assertEqual(code, 0, out)
 
     def test_active_flag_and_off(self):
@@ -227,7 +227,7 @@ class FollowupGate(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_without_a_question_it_passes(self):
-        code, out = follow([user("マージして"), call(MERGE, {}), result("t1", MERGED), say("★ マージしました #3\n🔵 疑い: 配った先は見ていない。")])
+        code, out = follow([user("マージして"), call(MERGE, {}), result("t1", MERGED), say("★ マージしました #3\n🟡 疑い: 配った先は見ていない。")])
         self.assertEqual(code, 0, out)
 
     def test_failed_blocked_or_unfinished_merge_is_not_counted(self):

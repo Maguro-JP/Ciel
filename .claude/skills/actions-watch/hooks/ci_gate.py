@@ -5,7 +5,7 @@
 3 つを見る。どれかに当たれば止め、足りない 1 行だけを求める（前の行を出し直さない）。
   1. このターンで PR を作ったのに、subscribe_pr_activity を呼んでいない
   2. マージの ❓ を出しているのに、その PR の Actions の完了の通知がまだ無い（か、通知のあとに push している）
-  3. Actions の完了か失敗の通知を受けたターンなのに、結果（通った・落ちた）を 🔵 で書いていない
+  3. Actions の完了か失敗の通知を受けたターンなのに、結果（通った・落ちた）を ✅ か ❌ で書いていない
 
 環境変数:
   ACTIONS_WATCH_OFF=1   止める
@@ -96,7 +96,7 @@ def main() -> int:
     turn_events = [e for e in st["events"] if e["line"] >= turn["line"] and e["status"] in ("通った", "落ちた")]
     if turn_events and not RESULT.search(mine):
         e = turn_events[-1]
-        reasons.append(f"Actions の通知（{e['pr']} {e['sha'][:7]} {e['status']}）を受けたのに結果を書いていない。🔵 Actions: 通った・落ちた を 1 行書き、通ったらマージの ❓、落ちたら ci-triage（actions-watch）")
+        reasons.append(f"Actions の通知（{e['pr']} {e['sha'][:7]} {e['status']}）を受けたのに結果を書いていない。✅ Actions: 通った か ❌ Actions: 落ちた を 1 行書き、通ったらマージの ❓、落ちたら ci-triage（actions-watch）")
     if not reasons:
         return 0
     print(reasons[0], file=sys.stderr)
