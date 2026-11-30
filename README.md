@@ -19,6 +19,7 @@ Claude Code のスキルを作り、集め、直し、配るための公開リ�
 - [スキルの形](#スキルの形)
 - [使い方](#使い方)
 - [新しいスキルを作る](#新しいスキルを作る)
+- [開発に使っている物](#開発に使っている物)
 - [収録スキル](#収録スキル)
 - [文書](#文書)
 - [個人設定](#個人設定)
@@ -136,6 +137,14 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 
 作る前に公開されているスキルを探し、使えるなら取り込んで直します。出典は [docs/SOURCES.md](docs/SOURCES.md) に書きます。
 
+## 開発に使っている物
+
+- 言語は Python 3 と Bash です。Python は標準ライブラリだけで動き、外のパッケージを入れる必要はありません
+- 開発は Claude Code で進めています。決まりは `CLAUDE.md` と、スキルとフックの形で配っています
+- CI は GitHub Actions で、`scripts/validate.sh` を流します
+- 検査の道具は、入っていれば使います。ruff、bandit、semgrep、shellcheck、detect-secrets、gitleaks、pip-audit、eslint、tsc、pytest、markdownlint、markdown-link-check です。一覧と入れ方は `.claude/skills/code-check/scripts/tools.py` にあります
+- 試験は Python の unittest です
+
 ## 収録スキル
 
 姿勢と指示
@@ -164,7 +173,7 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 | [`user-terms`](.claude/skills/user-terms/) | 略語・訳語・造語を、ユーザーが使った語に直す。Stop フックが会話を止め、precheck が文書を注意として出す |
 | [`vuln-watch`](.claude/skills/vuln-watch/) | 脆弱性の見張り。全リポジトリの依存を棚卸しし、OSV と悪用済み一覧と JVN に突き合わせ、新しいものを周知して更新を用意する |
 | [`docs-upkeep`](.claude/skills/docs-upkeep/) | README と docs を今のリポジトリに合わせる。壊れたリンク、無いファイル、一覧の抜け、辿れない文書を止める |
-| [`readme-showcase`](.claude/skills/readme-showcase/) | 魅せる README。一目で分かる・動かしたくなる・信用できる。根拠のあるバッジとスクリーンショット、5 手以内のクイックスタート。readme_check.py が 10 項目で点数を出す |
+| [`readme-showcase`](.claude/skills/readme-showcase/) | 魅せる README。一目で分かる・動かしたくなる・信用できる。根拠のあるバッジとスクリーンショット、5 手以内のクイックスタート。readme_check.py が全項目で点数を出す |
 
 PR と CI
 
