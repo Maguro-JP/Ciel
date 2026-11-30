@@ -15,7 +15,7 @@ description: リポジトリを正しく管理するとき。「リポジトリ�
 |---|---|---|---|
 | 1 土台 | CLAUDE.md、フック入りの `.claude/settings.json`、最小の CI がある | repo-bootstrap（`repo-bootstrap/scripts/bootstrap.sh`） | 新しいリポジトリ、スキルを初めて入れるとき |
 | 2 方針 | 自動マージの可否・同時に開く PR の本数・人のレビューの要否が `.claude/policy/<ユーザー名>.json` にある | workspace-policy | 初めて PR を作る前 |
-| 3 README | 魅せる README（10 項目が 10/10、根拠のあるバッジ、スクリーンショット、5 手以内のクイックスタート、ライセンスが最後） | readme-showcase（`readme-showcase/scripts/readme_check.py`） | README を書いたあと、公開の前。precheck が差分に注意で出す |
+| 3 README | 魅せる README（全項目が OK、根拠のあるバッジ、スクリーンショット、5 手以内のクイックスタート、使っている物の節、ライセンスが最後）。GitHub の説明（About）と topics にも、使っている言語や枠組みを書く（`gh api` で読むだけ。取れなければ「見ていない」） | readme-showcase（`readme-showcase/scripts/readme_check.py`） | README を書いたあと、公開の前。precheck が差分に注意で出す |
 | 4 文書 | README と docs が今のリポジトリと合っている（壊れたリンク、無いファイル、一覧の抜けが 0） | docs-upkeep（`docs-upkeep/scripts/docs_check.py`） | validate と precheck |
 | 5 鍵 | 作業ツリーと履歴に鍵が無い。見つけたらローテートが先 | secret-leak-check（`secret-leak-check/scripts/scan.py` の `--tree`、公開の前は `--history`） | PR の前、公開の前 |
 | 6 公開の精査 | 非公開の名前、メール、ID、費用、内部の場所、不快な表現が無い。スクリーンショットに写った物も | content-audit（`content-audit/scripts/audit.py` の `--tree`） | PR の前、記録を書いたあと、公開の前 |

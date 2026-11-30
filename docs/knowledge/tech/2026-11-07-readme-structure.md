@@ -16,7 +16,7 @@ README は入口で、初めて開いた人が 10 秒で「何をする物か、
 使えない場合: 文書だけのリポジトリ（インストールと使い方が無い）と、社内だけで使う物（バッジとスクリーンショットが要らない）。
 
 ## アルゴリズム
-入力は README の本文とリポジトリの根。出力は 10 項目それぞれの OK・NG・注意と、OK の数（点数）。
+入力は README の本文とリポジトリの根。出力は各項目の OK・NG・注意と、OK の数（点数）。
 1. H1 があるか（タイトル）
 2. タイトルのあと 5 行以内に、120 文字以内の 1 行があるか（1 文）
 3. バッジの画像があり、手元のファイルを指す物は実在するか（バッジ）
@@ -30,7 +30,7 @@ README は入口で、初めて開いた人が 10 秒で「何をする物か、
 端の場合: README が無ければ全部 NG。見出しは日本語と英語の両方の呼び方を受ける。費用はファイル 1 本の読みだけ。
 
 ## 技術
-- 場所: `.claude/skills/readme-showcase/scripts/readme_check.py`（10 項目の検査と点数）
+- 場所: `.claude/skills/readme-showcase/scripts/readme_check.py`（全項目の検査と点数）
 - 場所: `.claude/skills/readme-showcase/assets/README.template.md`（節の順の雛形）
 - テスト: `.claude/skills/readme-showcase/scripts/test_readme_check.py`
 

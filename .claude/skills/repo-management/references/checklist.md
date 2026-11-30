@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | 土台 | CLAUDE.md があり、`.claude/settings.json` に hooks がある | settings.json はあるが hooks が無い | CLAUDE.md か settings.json が無い | repo-bootstrap の `bootstrap.sh`。既にある物には触らない |
 | 方針 | `.claude/policy/*.json` がある | 無い | ― | workspace-policy で自動マージの可否、同時に開く PR の本数、人のレビューの要否を決めて記録する |
-| README | readme_check.py の 10 項目に NG が無い | NG がある（点数が 10 未満） | README.md が無い | readme-showcase。雛形から書き、NG を直して 10/10 にする。LICENSE の無い物は先にライセンスを決める |
+| README | readme_check.py の全項目に NG が無い | NG がある（点数が項目の数に満たない） | README.md が無い | readme-showcase。雛形から書き、NG を直して全項目を OK にする。LICENSE の無い物は先にライセンスを決める |
 | 文書 | docs_check.py の誤り 0、注意 0 | 注意がある（古くなる数、予定の語、重複、強調の記号） | 誤りがある（壊れたリンク、無いファイル、一覧の抜け、辿れない文書） | docs-upkeep。スキルやスクリプトを足した・消した PR で一覧とリンクを直す |
 | 鍵 | 作業ツリーに検出なし | ― | 検出あり | secret-leak-check。先にローテートし、次に消す。公開の前は `--history` で履歴も見る |
 | 公開の精査 | 重大 0、注意 0 | 注意がある | 重大がある | content-audit。名前・メール・ID・費用・内部の場所を伏せる。スクリーンショットに写った物も見る |
