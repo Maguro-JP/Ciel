@@ -139,7 +139,7 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 
 ## 開発に使っている物
 
-- 言語は Python 3 と Bash です。Python は標準ライブラリだけで動き、外のパッケージを入れる必要はありません
+- 言語は Python 3 と Bash です。Python の道具は標準ライブラリだけで動きます。入っていれば使う任意の物が 2 つあります（日本語の形態素解析の fugashi と、スクリーンショットを撮る Playwright）
 - 開発は Claude Code で進めています。決まりは `CLAUDE.md` と、スキルとフックの形で配っています
 - CI は GitHub Actions で、`scripts/validate.sh` を流します
 - 検査の道具は、入っていれば使います。ruff、bandit、semgrep、shellcheck、detect-secrets、gitleaks、pip-audit、eslint、tsc、pytest、markdownlint、markdown-link-check です。一覧と入れ方は `.claude/skills/code-check/scripts/tools.py` にあります
