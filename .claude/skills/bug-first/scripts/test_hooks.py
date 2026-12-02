@@ -153,6 +153,8 @@ class Start(Base):
         self.ledger(("保存のあとに起動しない", "致命的", "確認待ち"), ("検索が効かない", "重い", "未修正"))
         out = self.start()
         self.assertIn("修正版の確認待ちが 1 件", out)
+        self.assertIn("聞かずに PR・マージ・Release とタグまで出す", out)  # PR とマージは毎回聞かない決まり
+        self.assertNotIn("返事", out)
         self.assertIn("重いバグが 1 件（B-002 検索が効かない）", out)
         self.assertNotIn("直していない致命的", out)
 
