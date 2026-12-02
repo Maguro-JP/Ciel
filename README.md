@@ -19,6 +19,7 @@ Claude Code のスキルを作り、集め、直し、配るための公開リ�
 - [スキルの形](#スキルの形)
 - [使い方](#使い方)
 - [新しいスキルを作る](#新しいスキルを作る)
+- [開発に使っている物](#開発に使っている物)
 - [収録スキル](#収録スキル)
 - [文書](#文書)
 - [個人設定](#個人設定)
@@ -136,6 +137,14 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 
 作る前に公開されているスキルを探し、使えるなら取り込んで直します。出典は [docs/SOURCES.md](docs/SOURCES.md) に書きます。
 
+## 開発に使っている物
+
+- 言語は Python 3 と Bash です。Python の道具は標準ライブラリだけで動きます。入っていれば使う任意の物が 2 つあります（日本語の形態素解析の fugashi と、スクリーンショットを撮る Playwright）
+- 開発は Claude Code で進めています。決まりは `CLAUDE.md` と、スキルとフックの形で配っています
+- CI は GitHub Actions で、`scripts/validate.sh` を流します
+- 検査の道具は、入っていれば使います。ruff、bandit、semgrep、shellcheck、detect-secrets、gitleaks、pip-audit、eslint、tsc、pytest、markdownlint、markdown-link-check です。一覧と入れ方は `.claude/skills/code-check/scripts/tools.py` にあります
+- 試験は Python の unittest です
+
 ## 収録スキル
 
 姿勢と指示
@@ -152,6 +161,7 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 | [`background-first`](.claude/skills/background-first/) | ユーザーが優先。長い処理は裏で動かし、ターンを短く終える。フックが前面の長いコマンドを止める |
 | [`common-sense`](.claude/skills/common-sense/) | 当たり前のことをやる、おかしいことをおかしいと思う、疑問は調べる、自分の知識は古いと認識する。フックが今日の日付を出し、調べていない推測とマージのあとの止まりを差し戻し、同じ失敗と記憶で書いた依存を知らせる |
 | [`bug-first`](.claude/skills/bug-first/) | 何よりもバグ修正を優先させる。特に致命的なバグ、クラッシュや操作不能、破損や漏洩等は即修正版を出す。重さを決めて帳簿（docs/reports/bugs.md）に書き、致命的は今の作業を止め、再現するテストを先に書いて直し、版を上げて Release まで出す |
+| [`bug-squad`](.claude/skills/bug-squad/) | 不具合やバグの直しを、確実にそしてスピードで。帳簿の 1 件に 1 本の担当（Agent）を着けて並列で直させる。担当の無い致命的・重いを残したまま作業を進めて終えるターンを Stop フックが差し戻す |
 
 出す前の検証
 
@@ -164,28 +174,28 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 | [`user-terms`](.claude/skills/user-terms/) | 略語・訳語・造語を、ユーザーが使った語に直す。Stop フックが会話を止め、precheck が文書を注意として出す |
 | [`vuln-watch`](.claude/skills/vuln-watch/) | 脆弱性の見張り。全リポジトリの依存を棚卸しし、OSV と悪用済み一覧と JVN に突き合わせ、新しいものを周知して更新を用意する |
 | [`docs-upkeep`](.claude/skills/docs-upkeep/) | README と docs を今のリポジトリに合わせる。壊れたリンク、無いファイル、一覧の抜け、辿れない文書を止める |
-| [`readme-showcase`](.claude/skills/readme-showcase/) | 魅せる README。一目で分かる・動かしたくなる・信用できる。根拠のあるバッジとスクリーンショット、5 手以内のクイックスタート。readme_check.py が 10 項目で点数を出す |
+| [`readme-showcase`](.claude/skills/readme-showcase/) | 魅せる README。一目で分かる・動かしたくなる・信用できる。根拠のあるバッジとスクリーンショット、5 手以内のクイックスタート。readme_check.py が全項目で点数を出す |
 
 PR と CI
 
 | スキル | 用途 |
 |---|---|
-| [`solo-pr-flow`](.claude/skills/solo-pr-flow/) | 出す前の確認（precheck と ❔ への返事）を取ってから、PR の作成・マージ・後片付けまで通す |
+| [`solo-pr-flow`](.claude/skills/solo-pr-flow/) | 出す前の検証（precheck と Actions）を通したら、聞かずに PR の作成・マージ・後片付けまで通す。❓ で聞くのは方針で要るときなどだけ |
 | [`ci-triage`](.claude/skills/ci-triage/) | GitHub のチェックを読み、落ちたステップまで特定して対処する |
 | [`workspace-policy`](.claude/skills/workspace-policy/) | リポジトリでの進め方を一度だけ決めて記録する |
 | [`tidy`](.claude/skills/tidy/) | 散らかさない決まり、月に 1 回の整理整頓、使い終えたブランチやルーティンの整理整頓 |
 | [`repo-management`](.claude/skills/repo-management/) | リポジトリを正しく管理する 12 段（土台・方針・README・文書・鍵・公開の精査・依存の脆弱性・整理整頓・出し方・バグやクラッシュ・不具合や脆弱性・情報の扱いや漏洩）。repo_check.py が 1 つの表にする |
 | [`code-check`](.claude/skills/code-check/) | 作った物のバグやクラッシュ・不具合や脆弱性・情報の扱いや漏洩を、実績のあるツール（ruff、bandit、semgrep、shellcheck、detect-secrets、gitleaks、pip-audit、npm audit）で機械で確認する。書き込みのたびのフック、precheck の NG、repo-management の段 |
 | [`no-fake`](.claude/skills/no-fake/) | コーディングが出来ない・出来ているように見せるだけ・バグも放置・わかっていてわざと壊す、を抑える。見せかけを作らない（置き場のままの実装、握りつぶし、偽のデータ、テストの見せかけ、配線されていない物）、動かして見せる、壊さない（変える前の状態を測る、消した物を数える、検査を弱めない）。`fake_scan.py` が形を拾い、フックが知らせて差し戻し、precheck が重大で止める |
-| [`actions-watch`](.claude/skills/actions-watch/) | GitHub Actions の通知を必ず受け取る。PR を作ったら購読し、終わる前にマージの ❔ を出さず、終わったら結果を書く。Stop と PreToolUse のフックが順番を止める |
+| [`actions-watch`](.claude/skills/actions-watch/) | GitHub Actions の通知を必ず受け取る。PR を作ったら購読し、終わる前にマージせず、終わったら結果を書き、通ったら聞かずにマージする。Stop と PreToolUse のフックが順番を止める |
 | [`research-to-tech`](.claude/skills/research-to-tech/) | 調べ物を、情報で終わらせずに知識・アルゴリズム・技術・実装まで進めて docs/knowledge/tech/ に残す。段を機械で数え、Stop フックが知識に残さない開発を止める |
 
 自律開発と定期実行
 
 | スキル | 用途 |
 |---|---|
-| [`auto-dev`](.claude/skills/auto-dev/) | 自律的に開発を進める。時間制限と優先の指示を受け取り、止まる条件を持つ |
-| [`long-dev`](.claude/skills/long-dev/) | 終わりのない自律開発。auto-dev をルーティンで回し続ける |
+| [`auto-dev`](.claude/skills/auto-dev/) | 自律的に開発を進める。時間制限と優先の指示を受け取り、止まる条件を持つ。親は取りまとめだけで、バグ探し・バグの担当・改善・開発は Agent ツールのエージェントがする。Stop フックが、エージェントが 0 本のまま終えるサイクルを差し戻す |
+| [`long-dev`](.claude/skills/long-dev/) | 終わりのない自律開発。auto-dev をルーティンで回し続け、常に自律して、常にエージェントを稼働させる |
 | [`dev-report`](.claude/skills/dev-report/) | 日報・週報・月報 |
 | [`scheduler`](.claude/skills/scheduler/) | ルーティンの作成・一覧・停止と cron の決まり |
 | [`patrol`](.claude/skills/patrol/) | 自律開発を回しているリポジトリ全部の状態を 1 つの表で見る |

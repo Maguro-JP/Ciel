@@ -1,13 +1,20 @@
 name: validate
 
 on:
+  # main への push は、README のバッジの根拠にするために残す（マージのあとに 1 回）
   push:
     branches: [main]
   pull_request:
 
+# 同じブランチに続けて push したら、前の実行は止める。結果が要るのは最後の 1 回だけ
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Validate skills
