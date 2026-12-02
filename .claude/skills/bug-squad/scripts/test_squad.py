@@ -114,38 +114,54 @@ class Gate(Base):
     def agent(self, prompt, tid="a1"):
         return [call("Agent", {"description": "担当", "prompt": prompt, "run_in_background": True, "isolation": "worktree"}, tid), result(tid, "launched")]
 
+    def bash(self, cmd, tid="b1", out="ok"):
+        return [call("Bash", {"command": cmd}, tid), result(tid, out)]
+
+    def edit(self, path=None, tid="e1", ok=True):
+        p = str(path or self.root / "src" / "app.py")
+        return [call("Edit", {"file_path": p, "old_string": "a", "new_string": "b"}, tid), result(tid, "updated" if ok else "String to replace not found", not ok)]
+
+    ADD = "python3 .claude/skills/bug-first/scripts/bugs.py --add 検索が効かない --severity 重い"
+
     def test_blocks_until_an_agent_carries_the_bug_id(self):
-        """担当の無い重いバグがあり、その番号の担当を立てていないターンは 1 行で差し戻し、番号入りの Agent を立てれば通す。"""
+        """担当の無い重いバグを帳簿に書いたのに、その番号の担当を立てていないターンは 1 行で差し戻し、番号入りの Agent を立てれば通す。"""
         self.ledger(("検索が効かない", "重い", "未修正"))
-        code, err = self.stop([user("状況は?")])
+        code, err = self.stop([user("検索が効かない")] + self.bash(self.ADD))
         self.assertEqual(code, 2)
         self.assertEqual(len(err.splitlines()), 1)
         self.assertIn("B-001 検索が効かない", err)
         self.assertIn("bug-squad", err)
-        self.assertEqual(self.stop([user("調べて")] + self.agent("README を調べる"))[0], 2)  # 別の用の Agent は担当に数えない
-        self.assertEqual(self.stop([user("直して")] + self.agent("バグ B-001「検索が効かない」の担当です。")), (0, ""))
+        self.assertEqual(self.stop([user("調べて")] + self.edit() + self.agent("README を調べる"))[0], 2)  # 別の用の Agent は担当に数えない
+        self.assertEqual(self.stop([user("直して")] + self.bash(self.ADD) + self.agent("バグ B-001「検索が効かない」の担当です。")), (0, ""))
+
+    def test_read_only_turn_passes(self):
+        """読むだけのターン（問いへの答え、validate の無害な入力）、失敗した編集、リポジトリの外への書き込みでは止めない。commit と push は作業に数える。"""
+        self.ledger(("検索が効かない", "重い", "未修正"))
+        reading = [user("状況は?")] + self.bash("./scripts/validate.sh", out="誤り 0") + [call("Read", {"file_path": str(self.root / "README.md")}, "r1"), result("r1")]
+        self.assertEqual(self.stop(reading), (0, ""))
+        self.assertEqual(self.stop([user("メモして")] + self.edit(ok=False) + self.edit(Path(self.tmp.name) / "scratch" / "n.md", "e2")), (0, ""))
+        self.assertEqual(self.stop([user("出して")] + self.bash("git commit -q -m 'x' && git push origin HEAD"))[0], 2)
 
     def test_assigned_light_and_fixing_pass(self):
         """担当のある件、軽い件、修正中の件では止めない。"""
         self.ledger(("検索が効かない", "重い", "未修正"), ("文言が古い", "軽い", "未修正"), ("並びが逆", "重い", "修正中"))
         bugs.set_fields(self.root, "B-001", {"担当": "Agent sonnet（2026-12-02 10:00）"})
-        self.assertEqual(self.stop([user("状況は?")]), (0, ""))
+        self.assertEqual(self.stop([user("足して")] + self.edit()), (0, ""))
 
     def test_escape_line_stop_hook_active_child_and_off_pass(self):
         """理由の 1 行、2 回目の Stop、子のセッション、BUG_SQUAD_OFF では通す。"""
         self.ledger(("検索が効かない", "重い", "未修正"))
-        self.assertEqual(self.stop([user("先に表を直して")], last="★ 直しました。\n🔵 担当: ユーザーの指示で表を先にしました。"), (0, ""))
-        self.assertEqual(self.stop([user("状況は?")], stop_hook_active=True), (0, ""))
-        self.assertEqual(self.stop([user("親のセッションから分けた 1 本です。セッションやルーティンを作らない。")]), (0, ""))
-        self.assertEqual(self.stop([user("状況は?")], BUG_SQUAD_OFF="1"), (0, ""))
+        self.assertEqual(self.stop([user("先に表を直して")] + self.edit(), last="★ 直しました。\n🔵 担当: ユーザーの指示で表を先にしました。"), (0, ""))
+        self.assertEqual(self.stop([user("足して")] + self.edit(), stop_hook_active=True), (0, ""))
+        self.assertEqual(self.stop([user("親のセッションから分けた 1 本です。セッションやルーティンを作らない。")] + self.edit()), (0, ""))
+        self.assertEqual(self.stop([user("足して")] + self.edit(), BUG_SQUAD_OFF="1"), (0, ""))
 
     def test_leaves_the_turn_to_bug_gate(self):
         """bug_gate.py が差し戻すターン（致命的が残るのに別の編集）では黙り、同じターンに 2 行を出さない。"""
         subprocess.run(["git", "init", "-q", "-b", "main", str(self.root)], check=True, capture_output=True)
         self.ledger(("起動しない", "致命的", "未修正"))
-        edit = [call("Edit", {"file_path": str(self.root / "src" / "app.py"), "old_string": "a", "new_string": "b"}, "e1"), result("e1", "updated")]
-        self.assertEqual(self.stop([user("並べ替えを足して")] + edit), (0, ""))
-        self.assertEqual(self.stop([user("状況は?")])[0], 2)  # 編集の無いターンは、こちらが言う
+        self.assertEqual(self.stop([user("並べ替えを足して")] + self.edit()), (0, ""))
+        self.assertEqual(self.stop([user("起動しない")] + self.bash(self.ADD))[0], 2)  # 帳簿に書いたターンは bug_gate.py が通すので、こちらが言う
 
 
 class Registered(unittest.TestCase):

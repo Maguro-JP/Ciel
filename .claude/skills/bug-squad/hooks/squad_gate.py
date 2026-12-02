@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Stop フック: 担当の無い致命的・重いバグが帳簿にあるのに、担当を立てずに終えるのを差し戻す。
+"""Stop フック: 担当の無い致命的・重いバグが帳簿にあるのに、担当を立てずに作業を進めて終えるのを差し戻す。
 
 ユーザーの決まり: 不具合やバグの直しは確実に、そしてスピードで。一事象につき一人の担当を着けて直させる。
-帳簿に書いただけでは、担当が着かないまま次のターンへ進む。担当の無い件が残っている間は、立てるまで終えさせない。
+帳簿に書いただけでは、担当が着かないまま次のターンへ進む。担当の無い件が残っている間は、立てるまで作業を終えさせない。
 
 差し戻すのは、次が全部そろったとき。
   1. 帳簿（docs/reports/bugs.md）に、重さが致命的か重いで、状態が未修正で、担当の欄が空の節がある（squad.py の missing）
-  2. このターンに、その節の番号を入れた Agent（Task）か create_session の呼び出しが無い（成功した呼び出しだけ数える）
-  3. 返答に「🔵 担当: <着けない理由>」か、bug-first の「🔵 バグ: <理由>」の行が無い
-  4. bug-first の bug_gate.py が、このターンを差し戻さない（同じターンに 2 行出さない。そのときは bug_gate.py の 1 行に任せる）
-  5. 親から分けた子のセッションではない（担当とほかの子のプロンプトには「セッションやルーティンを作らない」がある）
+  2. このターンに、作業をした呼び出しがある。リポジトリの中の編集（Edit、Write、MultiEdit、NotebookEdit）、帳簿の書き込み
+     （bugs.py の --add と --set）、git の commit・push・merge のどれかで、成功した物だけ数える。読むだけのターン（問いへの答え、
+     validate の無害な入力）は止めない。止めると、担当と関係の無い問いにも毎回差し戻しが付き、hooks-smoke.py も帳簿の中身で落ちる
+  3. このターンに、その節の番号を入れた Agent（Task）か create_session の呼び出しが無い（成功した呼び出しだけ数える）
+  4. 返答に「🔵 担当: <着けない理由>」か、bug-first の「🔵 バグ: <理由>」の行が無い
+  5. bug-first の bug_gate.py が、このターンを差し戻さない（同じターンに 2 行出さない。そのときは bug_gate.py の 1 行に任せる）
+  6. 親から分けた子のセッションではない（担当とほかの子のプロンプトには「セッションやルーティンを作らない」がある）
 stop_hook_active なら通す。帳簿、bug-first、common-sense（会話の記録の読み手）のどれかが無いリポジトリでは何もしない。
 
 環境変数:
@@ -28,6 +31,22 @@ sys.path.insert(0, str(HERE.parent.parent / "bug-first" / "hooks"))
 ESCAPE = re.compile(r"^\s*[❕🔵❗!✅❌🟡]\s*(?:担当|バグ)[:：]\s*\S", re.MULTILINE)
 LAUNCH = re.compile(r"^(?:Agent|Task)$|create_session$")
 CHILD = re.compile(r"セッションやルーティンを作らない|親のセッションから分けた")
+GIT_WRITE = re.compile(r"\bgit\b[^\n;|&]*?\s(?:commit|push|merge)\b")
+
+
+def worked(turn: dict, root: Path, bug_gate) -> bool:
+    """このターンに作業をしたか。リポジトリの中の編集、帳簿の書き込み、git の commit・push・merge の、成功した呼び出しで見る。"""
+    for c in turn["calls"]:
+        if not bug_gate.done(turn, c):
+            continue
+        if c["name"] in bug_gate.EDIT_TOOLS:
+            if bug_gate.inside(root, str(c["input"].get("file_path") or c["input"].get("notebook_path") or "")) is not None:
+                return True
+        elif c["name"] == "Bash":
+            cmd = str(c["input"].get("command", ""))
+            if bug_gate.LEDGER_EDIT.search(cmd) or GIT_WRITE.search(cmd):
+                return True
+    return False
 
 
 def launched(turn: dict, need: list, call_text, done) -> set:
@@ -70,7 +89,7 @@ def main() -> int:
     if not turns:
         return 0
     turn = turns[-1]
-    if CHILD.search(turn["prompt"]):
+    if CHILD.search(turn["prompt"]) or not worked(turn, root, bug_gate):
         return 0
     last = d.get("last_assistant_message")
     said = "\n".join(t for _, t in turn["texts"]) + "\n" + (last if isinstance(last, str) else "")
