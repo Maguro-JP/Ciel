@@ -107,6 +107,8 @@ python3 .claude/skills/feedback-session/scripts/fanout.py plan \
 ```
 
    作業の列を書かずに `--from-reports` を付けると、`docs/reports/deliverables.md` の未完成と `pending.md` の答えが付いた項目から作る。
+   `--agents` を付けると、子のセッションではなく Agent ツールのエージェント（`run_in_background`、`isolation: worktree`）に分ける形で出す（JSON の `agent` の欄）。
+   long-dev と auto-dev のサイクルと、セッションを増やさないと決めたリポジトリはこちら（`.claude/skills/auto-dev/references/agents.md`）
    「🔵 並列: 分けない（理由）」が出たら分けない（作業が 1 つ、どれも 10 手に満たない、場所が重なる）。その 1 行を会話に出して自分で進める
    ユーザーがセッションを増やさないと言ったとき（会話かルーティンのプロンプトに「セッションを増やさない」「子のセッションを立てない」がある）は、計画を出さずに自分で進める。
    子に出すのは区切りのある作業だけで、long-dev そのものとルーティンは子に渡さない（紐づけ先はユーザーが使っているセッション。scheduler の「紐づけ先」）

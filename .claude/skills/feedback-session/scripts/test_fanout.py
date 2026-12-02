@@ -108,6 +108,19 @@ class Plan(unittest.TestCase):
         self.assertEqual(sorted(t["why"] for t in p["parent_tasks"]), ["親が持つ場所に触る", "触る場所が分からない"])
         self.assertIn("README.md", p["bundles"][0]["deny"])
 
+    def test_agents_mode_hands_every_task_to_background_worktree_agents(self):
+        # エージェントの形では親に作業を残さない（親は取りまとめだけ）。1 束でも出し、場所の分からない物は 1 本にまとめる
+        p = make([task("誤字", ["a.md"], steps=3)], agents=True)
+        self.assertTrue(p["split"])
+        p = make([task("誤字", ["a.md"], steps=3), task("場所の無い作業 1", []), task("場所の無い作業 2", []), task("README を直す", ["README.md"])],
+                 agents=True, keep=["README.md"])
+        self.assertEqual([t["why"] for t in p["parent_tasks"]], ["親が持つ場所に触る"])
+        self.assertEqual(len(p["bundles"]), 2)
+        for b in p["bundles"]:
+            self.assertNotIn("create_session", b)
+            self.assertEqual((b["agent"]["run_in_background"], b["agent"]["isolation"]), (True, "worktree"))
+            self.assertEqual(fanout.missing_rules(b["agent"]["prompt"]), [])
+
     def test_prompt_has_every_rule(self):
         p = make([task("README の書き直し", ["README.md"], detail="魅せる形にする", done="readme_check.py が 10/10"), task("B を作る", ["b"])])
         for b in p["bundles"]:
