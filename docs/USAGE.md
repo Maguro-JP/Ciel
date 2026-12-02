@@ -96,7 +96,7 @@ Claude が判断して発動する。 description の条件に当てはまると
 | `dev-report` | 日報・週報・月報。週報は来週の計画、月報は今月の週ごとの計画 | 「日報」「週報」「月報」、ルーティン |
 | `scheduler` | ルーティンの作成・一覧・停止。cron の決まりと費用 | 「毎日回して」「定期実行して」「スケジュールを止めて」 |
 | `auto-dev` | 自律的に開発を進める。時間制限と優先指示を受け取る | 「自動で進めて」「あとは任せる」 |
-| `solo-pr-flow` | PR を作る前とマージの前に precheck を通し、出す内容を ❓ で見せて返事を待つ。返事なしに作らない・マージしない | PR を作る前、「マージして」 |
+| `solo-pr-flow` | PR を作る前とマージの前に precheck を通し、通って Actions も通ったら聞かずに作ってマージする。❓ で聞くのは方針で要るとき、他の人が関わるとき、Release とタグ、取り返しのつかない操作だけ | PR を作る前、「マージして」 |
 | `ci-triage` | チェックの失敗を、落ちたステップまで特定する | 「CI が落ちた」、チェック完了の通知 |
 | `secret-leak-check` | 機密情報の混入をスキャンし、漏洩時の対応順序を案内する | 「秘密情報入ってない?」「公開前に確認」 |
 | `content-audit` | 人に見られる前に中身を精査する。機密・個人情報・不快な表現。履歴と GitHub 側まで | 「人に見せて大丈夫?」「個人情報入ってない?」「public にして大丈夫?」 |
@@ -159,8 +159,8 @@ auto-dev ──┬─> solo-pr-flow ──┬─> workspace-policy   方針を�
 
 | キー | 効くスキル | 意味 |
 |---|---|---|
-| `auto_merge` | solo-pr-flow | 確認なしでマージしてよいか。ユーザーが「確認なし」と言ったときだけ効く |
-| `human_review_required` | solo-pr-flow | true なら自動マージしない。規約から自動で立つ |
+| `auto_merge` | solo-pr-flow | true なら、precheck と Actions が通ったら聞かずにマージする。false なら、マージの前に ❓ で聞く |
+| `human_review_required` | solo-pr-flow | true なら自動マージせず、マージの前に ❓ で聞く。規約から自動で立つ |
 | `max_open_prs` | solo-pr-flow | 同時に開いてよい PR の本数 |
 | `loop_interval` | auto-dev | ループの間隔。`"30m"` `"2h"` など。`null` は自動 |
 | `push_policy` | auto-dev | `"batch"` はまとめて push、`"never"` は push しない |
