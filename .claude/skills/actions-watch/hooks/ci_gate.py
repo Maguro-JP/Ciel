@@ -75,7 +75,7 @@ def main() -> int:
     _, human_tools = assistant_texts_after(path, human["line"])
     created = any("create_pull_request" in a["tool"] and a["line"] > human["line"] for a in st["acts"])
     if created and not any("subscribe_pr_activity" in t for t in human_tools):
-        reasons.append("PR を作ったのに Actions の通知を購読していない。subscribe_pr_activity を呼び、完了の通知が来るまでマージの ❓ を出さない（actions-watch）")
+        reasons.append("PR を作ったのに Actions の通知を購読していない。subscribe_pr_activity を呼び、完了の通知が来るまでマージしない（actions-watch）")
     # 2. 終わっていないのに、マージの確認を出している
     for m in MERGE_Q.finditer(mine):
         line = m.group(0)
@@ -96,7 +96,7 @@ def main() -> int:
     turn_events = [e for e in st["events"] if e["line"] >= turn["line"] and e["status"] in ("通った", "落ちた")]
     if turn_events and not RESULT.search(mine):
         e = turn_events[-1]
-        reasons.append(f"Actions の通知（{e['pr']} {e['sha'][:7]} {e['status']}）を受けたのに結果を書いていない。✅ Actions: 通った か ❌ Actions: 落ちた を 1 行書き、通ったらマージの ❓、落ちたら ci-triage（actions-watch）")
+        reasons.append(f"Actions の通知（{e['pr']} {e['sha'][:7]} {e['status']}）を受けたのに結果を書いていない。✅ Actions: 通った か ❌ Actions: 落ちた を 1 行書き、通ったら聞かずにマージ（方針が人の返事を求めるときだけ ❓）、落ちたら ci-triage（actions-watch）")
     if not reasons:
         return 0
     print(reasons[0], file=sys.stderr)

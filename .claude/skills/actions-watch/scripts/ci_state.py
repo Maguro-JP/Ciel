@@ -27,6 +27,28 @@ PUSH = re.compile(r"\bgit\s+push\b|\bgh\s+pr\s+create\b")
 # PreToolUse のフックに止められた呼び出しの結果。is_error が付かない形でも文に出る
 BLOCKED_RESULT = re.compile(r"hook error|PreToolUse[^\n]{0,40}(?:blocked|denied|returned)|blocking hook", re.I)
 PUSH_TOOLS = ("push_files", "create_or_update_file", "create_pull_request", "update_pull_request_branch", "merge_pull_request")
+# GitHub の MCP が使えないときの経路（gh api）。引用の中は文章なので外してから読む。-f などの値があれば、方法の既定は POST
+QUOTED = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
+GH_API = re.compile(r"\bgh\s+api\b[^\n;|&]*")
+API_PULLS = re.compile(r"repos/([\w.-]+)/([\w.-]+)/pulls(?:/(\d+)(/merge)?)?(?![\w/])")
+METHOD = re.compile(r"(?:-X|--method)[\s=]+([A-Za-z]+)")
+FIELDS = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?=\s|=|$)")
+
+
+def gh_api_pr(cmd: str):
+    """gh api の PR の作成かマージ。("create_pull_request" か "merge_pull_request", owner, repo, 番号) か None。"""
+    for seg in GH_API.finditer(QUOTED.sub("", cmd)):
+        part = seg.group(0)
+        m = METHOD.search(part)
+        method = m.group(1).upper() if m else ("POST" if FIELDS.search(part) else "GET")
+        p = API_PULLS.search(part)
+        if not p:
+            continue
+        if not p.group(3) and method == "POST":
+            return "create_pull_request", p.group(1), p.group(2), ""
+        if p.group(3) and p.group(4) and method == "PUT":
+            return "merge_pull_request", p.group(1), p.group(2), p.group(3)
+    return None
 
 
 def text_of(content) -> str:
@@ -88,7 +110,11 @@ def read(path: str) -> dict:
                         name = str(x.get("name", ""))
                         inp = x.get("input") or {}
                         cmd = str(inp.get("command", ""))
-                        if any(t in name for t in PUSH_TOOLS) or (name == "Bash" and PUSH.search(cmd)):
+                        api = gh_api_pr(cmd) if name == "Bash" else None
+                        if api:
+                            # gh api の作成とマージは、MCP の同じ呼び出しと同じ名前で残す（購読の見落としと、判定中のマージを数える所が同じに働く）
+                            acts.append({"id": x.get("id"), "line": i, "tool": f"Bash:{api[0]}", "cmd": cmd[:200], "pr": f"{api[1]}/{api[2]}#{api[3]}"})
+                        elif any(t in name for t in PUSH_TOOLS) or (name == "Bash" and PUSH.search(cmd)):
                             acts.append({"id": x.get("id"), "line": i, "tool": name, "cmd": cmd[:200], "pr": f"{inp.get('owner', '')}/{inp.get('repo', '')}#{inp.get('pullNumber') or inp.get('pull_number') or ''}"})
             elif '"type":"user"' in line or '"type": "user"' in line:
                 try:
