@@ -194,8 +194,8 @@ PR と CI
 
 | スキル | 用途 |
 |---|---|
-| [`auto-dev`](.claude/skills/auto-dev/) | 自律的に開発を進める。時間制限と優先の指示を受け取り、止まる条件を持つ |
-| [`long-dev`](.claude/skills/long-dev/) | 終わりのない自律開発。auto-dev をルーティンで回し続ける |
+| [`auto-dev`](.claude/skills/auto-dev/) | 自律的に開発を進める。時間制限と優先の指示を受け取り、止まる条件を持つ。親は取りまとめだけで、バグ探し・バグの担当・改善・開発は Agent ツールのエージェントがする。Stop フックが、エージェントが 0 本のまま終えるサイクルを差し戻す |
+| [`long-dev`](.claude/skills/long-dev/) | 終わりのない自律開発。auto-dev をルーティンで回し続け、常に自律して、常にエージェントを稼働させる |
 | [`dev-report`](.claude/skills/dev-report/) | 日報・週報・月報 |
 | [`scheduler`](.claude/skills/scheduler/) | ルーティンの作成・一覧・停止と cron の決まり |
 | [`patrol`](.claude/skills/patrol/) | 自律開発を回しているリポジトリ全部の状態を 1 つの表で見る |
