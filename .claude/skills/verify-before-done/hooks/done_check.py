@@ -103,6 +103,9 @@ def result_text(c) -> str:
     return "\n".join(parts)
 
 
+NOT_HUMAN = re.compile(r"^\s*(?:Stop hook feedback|\[SYSTEM NOTIFICATION|<task-notification>|\[escaped: system-reminder>|<wake reason=)")
+
+
 def this_turn(path: str):
     """(自分の文, 人の発言, 呼んだツールの名前, ツールの出力)。最後の人の発言から後だけ。"""
     texts, user, tools, outs = [], "", set(), []
@@ -114,6 +117,8 @@ def this_turn(path: str):
         c = e.get("message", {}).get("content", [])
         if e.get("type") == "user":
             if isinstance(c, str) or not any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c):
+                if NOT_HUMAN.search(text_of(c)):
+                    continue  # 通知や差し戻しは人の発言ではない。ターンの始まりに数えず、証拠も消さない
                 texts, tools, outs = [], set(), []
                 user = text_of(c)
             else:

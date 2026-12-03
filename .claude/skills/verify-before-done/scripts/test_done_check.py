@@ -117,6 +117,29 @@ class DoneCheck(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(self.last_metric()["retraction"])
 
+    # 通知は人の発言ではない
+    def run_rows(self, rows):
+        t = self.dir / "t2.jsonl"
+        t.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+        env = dict(os.environ, DONE_CHECK_STATE=str(self.dir / "state"))
+        env.pop("DONE_CHECK_OFF", None)
+        r = subprocess.run([sys.executable, "-I", str(HOOK)],
+                           input=json.dumps({"transcript_path": str(t), "stop_hook_active": False, "session_id": "s1"}),
+                           capture_output=True, text=True, env=env)
+        return r.returncode, r.stderr
+
+    def test_notification_does_not_reset_the_turn(self):
+        # ツールの出力（証拠）のあとに通知が挟まっても、ターンは切れず、通知の文が人の訂正にもならない
+        rows = [
+            {"type": "user", "message": {"content": "直して"}},
+            {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {}}]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "content": "Ran 7 tests\n\nOK"}]}},
+            {"type": "user", "message": {"content": "<task-notification>違う、全部やり直して</task-notification>"}},
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "❕ テストが通りました。scripts/x.py"}]}},
+        ]
+        code, err = self.run_rows(rows)
+        self.assertEqual(code, 0, err)
+
     # 訂正への返事
     def test_pushback_after_correction_is_blocked(self):
         code, err = self.run_hook("↩ 形: しかし、その形だと壊れます。https://example.invalid/x", user="違う。言った通りにして")
