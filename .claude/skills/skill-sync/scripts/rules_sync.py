@@ -73,10 +73,12 @@ def plan(ciel_md: str, target_md: str):
 
 def apply(target: Path, add, replace) -> str:
     s = target.read_text(encoding="utf-8")
-    for old, new in replace:
-        s = s.replace(old, new, 1)
     m = SEC.search(s)
-    body = m.group(1).rstrip("\n")
+    # 置き換えは節の中だけ。ファイル全体で探すと、節の外にある同文の行を先に書き換えてしまう
+    body = m.group(1)
+    for old, new in replace:
+        body = body.replace(old, new, 1)
+    body = body.rstrip("\n")
     tail = s[m.end(1):]
     new_body = body + ("\n" + "\n".join(add) if add else "") + "\n" + ("\n" if tail.startswith("## ") or not tail else "")
     s = s[:m.start(1)] + new_body + tail

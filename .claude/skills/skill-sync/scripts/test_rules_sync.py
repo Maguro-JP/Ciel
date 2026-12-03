@@ -51,6 +51,20 @@ class RulesSync(unittest.TestCase):
         self.assertEqual(replace, [])
         self.assertEqual([key(l) for l in add], ["long-dev のルーティンは、紐づける"])
 
+    def test_replace_stays_inside_the_section(self):
+        # 対象節より前の節に同文の行があっても、書き換えるのは節の中だけ（節の外は触らない）
+        target = ("# App\n\n## 別の節\n\n- 脆弱性は毎日見る（vuln-watch）。全部\n\n"
+                  "## ユーザーの決めたこと\n\n- 脆弱性は毎日見る（vuln-watch）。全部\n")
+        add, replace = plan(CIEL, target)
+        self.assertEqual(len(replace), 1)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "CLAUDE.md"
+            p.write_text(target, encoding="utf-8")
+            s = apply(p, add, replace)
+            self.assertIn("## 別の節\n\n- 脆弱性は毎日見る（vuln-watch）。全部\n", s)
+            self.assertIn("## ユーザーの決めたこと\n\n- 脆弱性は週に 1 回見る（vuln-watch）。毎日は見ない\n", s)
+            self.assertEqual(plan(CIEL, s), ([], []))
+
     def test_no_section(self):
         self.assertEqual(plan(CIEL, "# App\n\n本文だけ\n"), (None, None))
 
