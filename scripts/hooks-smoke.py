@@ -47,7 +47,11 @@ def main() -> int:
     global ROOT
     args = [a for a in sys.argv[1:]]
     if "--root" in args:  # 別のリポジトリ（配布先）のフックを、そのリポジトリを作業場所にして動かす
-        i = args.index("--root"); ROOT = Path(args[i + 1]).resolve(); del args[i:i + 2]
+        i = args.index("--root")
+        if i + 1 >= len(args):
+            print("使い方の誤り: --root にはリポジトリのパスが要ります", file=sys.stderr)
+            return 2
+        ROOT = Path(args[i + 1]).resolve(); del args[i:i + 2]
     settings = Path(args[0]) if args else ROOT / ".claude" / "settings.json"
     hooks = json.loads(settings.read_text(encoding="utf-8")).get("hooks", {})
     bad = 0
