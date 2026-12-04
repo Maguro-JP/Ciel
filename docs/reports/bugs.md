@@ -257,14 +257,14 @@
 
 ## B-022 done_check.py が、同じターンの gh api の check-runs の出力（"conclusion":"success"、check: success）を通った結果と数えず、「通りました」を差し戻す
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 修正済み
 - 見つけた日: 2026-12-05 00:23
 - 知った所: skill-upkeep の観察
 - 症状: PASS_OUT は、値の前に空白も引用符も無い :success の形しか受けていませんでした。そのため、gh api の check-runs を JSON（"conclusion":"success"）や jq の文字列（check: success）で出した結果を、通った結果と数えていませんでした。差し戻しのあとの 2 回目の Stop は、stop_hook_active が真なので done_check.py が調べずに通します。出力の形を変えたら通ったように見えたのは、このためです。CI の結論を値の位置で読み、同じ呼び出しの出力に落ちた結論があれば数えない形に直しました
 - 再現の手順: Bash の出力が [{"conclusion":"success","name":"check"}] だけのターンで「✅ Actions: check は通りました」と書いて止まる
-- 直したコミット:
+- 直したコミット: 1f6e97f
 - 修正版:
-- 直した日:
+- 直した日: 2026-12-05 00:24
 - 担当: done_check の担当（2026-12-05 00:23）
 
 ## B-023 done_check.py のマージの照合が、jq で整えた merged=true の出力をマージの結果と数えず、「マージしました」を差し戻す
