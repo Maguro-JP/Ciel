@@ -174,7 +174,7 @@
 
 ## B-015 PR とマージを毎回ユーザーに聞く。方針（.claude/policy の auto_merge: true）を読まず、gh api の形の PR 作成とマージは検査の記録も見ない
 - 重さ: 重い
-- 状態: 未修正
+- 状態: 修正中
 - 見つけた日: 2026-12-02 22:30
 - 知った所: ユーザーの報告（毎回マージを聞いてくる）
 - 症状: pr_gate.py は返事だけを見て方針を読まない。GitHub の MCP が使えなくなった後の唯一の経路の gh api の POST pulls と pulls/N/merge を、pr_gate.py も ci_merge_gate.py も見ない
