@@ -305,12 +305,12 @@
 
 ## B-026 precheck.py がリポジトリの CI の lint（ruff check など）を流さず、手元の precheck は通るのに CI が落ちる
 - 重さ: 重い
-- 状態: 未修正
+- 状態: 修正済み
 - 見つけた日: 2026-12-05 00:08
 - 知った所: 配布の作業（CI の lint と precheck のずれ）
 - 症状: precheck.py は code-check の crash_check で ruff を --isolated と決まった規則（E9、F、B の一部）で流すだけです。リポジトリの設定（pyproject.toml の [tool.ruff]）と CI の workflow の lint のコマンドは流しません。あるリポジトリでは、check.yml の最後の段の ruff check が 5 件（B904、E501、I001）で落ちていたのに、配った precheck は全部の段が通っていました
 - 再現の手順: 一時リポジトリに、pyproject.toml の [tool.ruff]（select に E、F、B、I）と、run: ruff check pkg api の .github/workflows/check.yml を置きます。並びの崩れた import、長い行、except の中の from の無い raise のある Python のファイルを足して precheck.py を流します。ruff check pkg api は落ちるのに、precheck は通ります（test_precheck.py の CiLint）
-- 直したコミット:
+- 直したコミット: 856dd80
 - 修正版:
-- 直した日:
+- 直した日: 2026-12-05 00:39
 - 担当: precheck の担当（2026-12-05 00:08）
