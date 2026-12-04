@@ -6,6 +6,7 @@
 | 題 | 段 | 技術の場所 | 日付 |
 |---|---|---|---|
 | [CI の lint を手元で同じ引数で流し、分かれ目から増えた指摘だけで落とす](2026-12-05-ci-lint.md) | 実装 | `.claude/skills/verify-before-done/scripts/ci_lint.py` | 2026-12-05 |
+| [ルーティンの文は、通知を読むツールの結果として届く（古い決まりのままの文に、今の決まりを差し込む）](2026-12-05-routine-prompt-delivery.md) | 実装 | `.claude/skills/long-dev/hooks/stale_routine.py` | 2026-12-05 |
 | [致命的なバグの修正版を出す手順と、バグの帳簿（クラッシュの出力は失敗した実行に出る）](2026-11-21-bug-first-hotfix.md) | 実装 | `.claude/skills/bug-first/scripts/bugs.py` | 2026-11-21 |
 | [見せかけの実装とテストを機械で拾う（足した行だけを見て、ターンの終わりに差し戻す）](2026-11-21-no-fake-shapes.md) | 実装 | `.claude/skills/no-fake/scripts/fake_scan.py` | 2026-11-21 |
 | [推測と古い知識をフックで止める（失敗は PostToolUse に来ない）](2026-11-15-common-sense-hooks.md) | 実装 | `.claude/skills/common-sense/hooks/_cs.py` | 2026-11-15 |
