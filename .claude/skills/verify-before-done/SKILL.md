@@ -108,7 +108,7 @@ git show --stat HEAD
 | マージしました | 出力に `"merged": true`・`successfully merged`・`Merged pull request`・`Merge made by`・`Fast-forward` |
 | push しました・配りました | 出力に `a..b  x -> y`・`[new branch]`・`push:`・`Everything up-to-date` |
 | コミットしました | 出力に `files changed`・`insertions(`・`[branch hash]`・行頭のハッシュ |
-| 通りました・テストが通・validate が通 | 出力に `OK`・`N passed`・`誤り 0`・`All checks passed`・`exit=0`・`検出なし`・`重大 0`・`success`。FAILED があって通った印が無ければ矛盾 |
+| 通りました・テストが通・validate が通 | 出力に `OK`・`N passed`・`誤り 0`・`All checks passed`・`exit=0`・`検出なし`・`重大 0`、または CI の結論の `success`（`"conclusion":"success"`・`check: success`・`completed success`・タブ区切り）。CI の結論は、同じ呼び出しの出力に落ちた結論（failure・cancelled・timed_out など）があれば数えない。FAILED や落ちた結論があって通った印が無ければ矛盾 |
 | 直しました・作りました・足しました・書きました | 書き込むツール（Edit・Write・MultiEdit・NotebookEdit・Bash）を呼んでいる |
 
 - ❓ が 1 ターンに 2 つ以上あれば差し戻す。質問を並べると、決める負担が人に移る

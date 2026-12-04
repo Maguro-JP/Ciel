@@ -98,6 +98,33 @@ class DoneCheck(unittest.TestCase):
         self.assertEqual(self.run_hook("✅ 検査: scripts/x.py", results=("ok",))[0], 2)
         self.assertEqual(self.run_hook("✅ 検査: scripts/x.py", results=("Ran 7 tests\n\nOK",))[0], 0)
 
+    # gh api の check-runs を JSON か jq の文字列で出した CI の結論の success を、通った結果と数える（B-022）
+    def test_ci_success_backs_pass_claim(self):
+        for out in ('[{"conclusion":"success","name":"Vercel Preview Comments"},{"conclusion":"success","name":"check"}]',
+                    '{"conclusion":"success","name":"validate"}',
+                    '{"conclusion": "success", "name": "validate"}',
+                    "Vercel Preview Comments: success\ncheck: success",
+                    "validate completed success",
+                    "check\tsuccess"):
+            self.assertEqual(self.run_hook("🔵 Actions: PR #12 の check は通りました。", results=(out,))[0], 0, out)
+            self.assertEqual(self.run_hook("✅ Actions: PR #12 の check", results=(out,))[0], 0, out)
+        # 結論は呼び出しごとに見る。落ちたあとに流し直した呼び出しが全部 success なら、前の失敗に打ち消されない
+        self.assertEqual(self.run_hook("🔵 Actions: 流し直した PR #12 の check は通りました。",
+                                       results=('[{"conclusion":"failure","name":"check"}]', '[{"conclusion":"success","name":"check"}]'))[0], 0)
+
+    # 落ちた結論を含む CI の出力と、値ではない success は、通った結果と数えない（B-022 の直しで判定を弱めない）
+    def test_ci_failure_is_not_counted_as_pass(self):
+        claim = "🔵 Actions: PR #12 の check は通りました。"
+        for out in ('[{"conclusion":"failure","name":"check"}]',
+                    '[{"conclusion":"success","name":"Vercel Preview Comments"},{"conclusion":"failure","name":"check"}]',
+                    "Vercel Preview Comments: success\ncheck: cancelled",
+                    "validate completed timed_out"):
+            code, err = self.run_hook(claim, results=(out,))
+            self.assertEqual(code, 2, out)
+            self.assertIn("FAILED や誤りがあるのに", err, out)
+        for out in ('{"success": false, "errors": ["x"]}', '[{"conclusion":null,"status":"in_progress","name":"check"}]'):
+            self.assertEqual(self.run_hook(claim, results=(out,))[0], 2, out)
+
     def test_look_claim_needs_a_tool_call(self):
         code, err = self.run_hook("🔵 通知: 11 件を読みました。", tools=(), results=())
         self.assertEqual(code, 2)
