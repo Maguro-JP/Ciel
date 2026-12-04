@@ -56,7 +56,7 @@ BACKED = [
      lambda tools, out, green: bool(tools),
      "見た・確認した・調べたと書いているが、このターンでツールを 1 つも呼んでいない"),
     ("merge", re.compile(r"マージ(?:しました|できました|済みです|が済みました|しています|されました)"),
-     lambda tools, out, green: bool(re.search(r'"merged":\s*true|successfully merged|Merged pull request|Merge made by|Fast-forward', out)),
+     lambda tools, out, green: bool(re.search(r'"merged"\s*:\s*true|\bmerged\s*=\s*true\b|successfully merged|Merged pull request|Merge made by|Fast-forward', out)),
      "マージしたと書いているが、ツールの出力にマージの結果が無い"),
     ("push", re.compile(r"push\s*(?:しました|できました|済みです|しています)|プッシュしました|配りました|配布しました|配れました|配り終えました"),
      lambda tools, out, green: bool(re.search(r"\S+\s*->\s*\S+|\[new branch\]|push:\s|Everything up-to-date|Branch .* set up to track", out)),
@@ -69,7 +69,7 @@ BACKED = [
      "通ったと書いているが、ツールの出力に通った結果（OK、passed、誤り 0、success）が無い"),
     # ✅ の印は、言葉が無くても「通った・終わった」の主張になる。印だけで出来たように見せないため、出力を求める
     ("passmark", re.compile(r"^\s*✅", re.M),
-     lambda tools, out, green: green or bool(re.search(r'"merged":\s*true|successfully merged|\S+\s*->\s*\S+|files? changed', out)),
+     lambda tools, out, green: green or bool(re.search(r'"merged"\s*:\s*true|\bmerged\s*=\s*true\b|successfully merged|\S+\s*->\s*\S+|files? changed', out)),
      "✅ の行があるが、ツールの出力に通った・終わった結果（OK、passed、誤り 0、success、マージや push の結果）が無い"),
     ("edit", re.compile(r"直しました|作りました|足しました|書きました|消しました|入れました|変えました|更新しました|登録しました|設定しました|置きました|直せました"),
      lambda tools, out, green: bool(tools & EDIT_TOOLS),

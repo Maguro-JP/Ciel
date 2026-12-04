@@ -77,6 +77,9 @@ class DoneCheck(unittest.TestCase):
         self.assertIn("マージの結果が無い", err)
         self.assertEqual(self.run_hook("★ 修正: https://example.invalid/pull/1 をマージしました。",
                                        tools=("mcp__github__merge_pull_request",), results=('{"sha":"abc","merged":true}',))[0], 0)
+        # gh api の --jq で整えた形（B-023）。merged=true はマージの結果で、merged=false は結果ではない
+        self.assertEqual(self.run_hook("✅ マージ: PR #1 をマージしました。", tools=("Bash",), results=("merged=true sha=f58fcaf",))[0], 0)
+        self.assertEqual(self.run_hook("✅ マージ: PR #1 をマージしました。", tools=("Bash",), results=("merged=false sha=f58fcaf",))[0], 2)
 
     def test_push_claim_needs_push_output(self):
         self.assertEqual(self.run_hook("🔵 配布: 8 本に配りました。", results=("ok",))[0], 2)
