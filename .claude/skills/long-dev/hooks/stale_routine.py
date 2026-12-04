@@ -10,6 +10,8 @@
   UserPromptSubmit  一言として届く（入力の prompt）
   PostToolUse       通知を読むツール ReadNotifications の結果として届く
                     （入力の tool_response.notifications[] の content。origin は trigger_fire）
+通知の形は、記録の中の結果（toolUseResult）に合わせた。フックに渡る tool_response の実物と、このツールで PostToolUse のフックが
+動くことは、実際の起動では見ていない。形が違っても拾えるように、文の形（見出しで切る）と JSON の文字列の形も受ける。
 
 見る文は、long-dev か auto-dev の語がある文だけ。ほかのルーティンには、そのルーティンの決まりがある（vuln-watch は PR とマージの前に聞く）。
 一言として届いた文は、ルーティンの文の形（「<owner/repo> の long-dev。」の出だし、番号の付いた「開発:」の手順、予約の起動で届いた文に付く行）が
