@@ -83,7 +83,7 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.stop([user("直して"), say("了解です。\n進めます。\n書きます。\n終わります。")]), (0, ""))
 
     def test_does_not_stop_again_while_the_stop_hook_is_active(self):
-        # 差し戻しの返答を、また差し戻すと終わらない。文字の並びで見分けると、空白の入った書き方で外れて、止めた直後にまた止める（B-028）
+        # 差し戻しの返答を、また止めない。文字の並びで見分けると、空白の入った書き方で外れて、止めた直後にまた止める（B-028）
         self.mark()
         for name, write in WRITINGS.items():
             with self.subTest(shape=name, stop_hook_active=True):

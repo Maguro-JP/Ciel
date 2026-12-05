@@ -16,7 +16,7 @@ try:
     d = json.loads(sys.argv[1]); path = d.get("transcript_path")
 except Exception:
     sys.exit(0)
-# 自分が止めた直後の再実行では見ない（差し戻しの返答をまた止めると終わらない）。
+# 自分が止めた直後の再実行では見ない（差し戻しの返答を、また止めない）。
 # 入力の文字の並びではなく、JSON として読んだ値で見分ける。JSON は区切りの前後に空白や改行を入れてよいので、並びは 1 つに決まらない
 if d.get("stop_hook_active"):
     sys.exit(0)
