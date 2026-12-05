@@ -273,13 +273,16 @@ def ruff_findings(root: Path, files: list) -> list:
                 continue
             rel = relpath(root, d.get("filename", ""))
             row = int(d.get("location", {}).get("row", 0))
+            src_lines = []
             try:
-                src = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()[row - 1]
-                if line_ignored(src):
+                src_lines = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+                if line_ignored(src_lines[row - 1]):
                     continue
             except (OSError, IndexError):
                 pass
             sev = "重大" if c in RUFF_HIGH else "注意"
+            if c in ("S602", "S605") and 0 < row <= len(src_lines):
+                sev = sev_shell_py(src_lines, row - 1, None)  # 決まった文字列は、bandit（B602・B605）と正規表現と同じく注意にする
             out.append(Finding(sev, rel, row, c, f"{d.get('message', '')[:90]}（ruff {c}）", RUFF_FIX.get(c, "references/patterns.md を見る")))
     return out
 

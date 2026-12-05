@@ -176,6 +176,16 @@ class Repo(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("old.py:4", r.stdout)
 
+    def test_ruff_shell_severity_follows_command(self):
+        """決まった文字列の shell=True は、ruff でも bandit と正規表現と同じく注意。組み立てた文字列は重大。入っているツールで重さを変えない。"""
+        import tools
+        if not tools.find("ruff"):
+            self.skipTest("ruff が無い")
+        (self.root / "fixed.py").write_text("import subprocess\nsubprocess.run('/bin/ls -la', sh" + "ell=True)\n", encoding="utf-8")
+        (self.root / "dyn.py").write_text("import subprocess\nsubprocess.run('ls ' + p, sh" + "ell=True)\n", encoding="utf-8")
+        found = {f.path: f.sev for f in vuln_scan.ruff_findings(self.root, ["fixed.py", "dyn.py"]) if f.id == "S602"}
+        self.assertEqual(found, {"fixed.py": "注意", "dyn.py": "重大"})
+
     def test_cli_with_tools_merges_same_line(self):
         import tools
         if not (tools.find("bandit") and tools.find("ruff")):
