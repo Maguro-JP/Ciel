@@ -353,12 +353,12 @@
 
 ## B-030 配った先に既にある .claude/hooks の test.sh と check.sh に、Stop の再入を文字列の一致で見る古い 1 行が残る
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-05 13:45
 - 知った所: B-028 の担当の調べ
 - 症状: bootstrap.sh は既にあるファイルを上書きせず、skill-sync は templates/hooks の .sh だけを見比べるので、B-028 の直しは配った先の test.sh と check.sh には届かない。入っている Claude Code が送る JSON が空白の無い形なら、表には出ない（確かめていない）
 - 再現の手順: 配った先の .claude/hooks/test.sh の入口の case の行を見る
-- 直したコミット:
+- 直したコミット: 531807a
 - 修正版:
 - 直した日:
 - 担当: 修正 B-030 配った先に既にある .claude/hooks の test.（2026-12-05 17:51）
@@ -425,12 +425,12 @@
 
 ## B-036 同梱の semgrep の規則 js-child-process-exec が、テンプレートと + の形だけで、変数を渡す exec を見ない
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-05 13:54
 - 知った所: B-027 の担当の調べ（規則を読んだだけで、動かしていない）
 - 症状: 正規表現の経路は B-027 で変数を渡す形を重大にしたが、semgrep の規則は古い形のまま。semgrep のある環境で重さが食い違う
 - 再現の手順: 同梱の規則を、exec(cmd) の見本に当てる
-- 直したコミット:
+- 直したコミット: 4bd709b
 - 修正版:
 - 直した日:
 - 担当: 修正 B-036 同梱の semgrep の規則 js-child-proces（2026-12-05 17:51）
@@ -581,12 +581,24 @@
 
 ## B-049 user-terms の検査が、code-check の patterns.md にある secrets と audit を、言い換える語として注意に出す
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-05 17:52
 - 知った所: B-042 の担当の報告（2026-12-05）
 - 症状: B-042（関数の名前 spawn）と同じ種類の誤検知です。表の語が、モジュールやコマンドの名前に当たっています
 - 再現の手順: python3 .claude/skills/user-terms/scripts/terms.py --files .claude/skills/code-check/references/patterns.md を動かすと、30 行目の secrets と 42 行目の audit が注意に出る
-- 直したコミット:
+- 直したコミット: ecf6f8f
 - 修正版:
 - 直した日:
 - 担当: 修正 B-042 の担当（続き）（2026-12-05 17:52）
+
+## B-050 同梱の semgrep の規則のファイル（semgrep-rules.yml）が YAML の誤りで読めず、同梱の規則が全部動いていなかった
+- 重さ: 重い
+- 状態: 確認待ち
+- 見つけた日: 2026-12-05 17:54
+- 知った所: B-036 の担当の報告（2026-12-05）
+- 症状: 値にコロンを含む pattern を引用符で囲んでいなかったので、規則のファイル全体が読めませんでした。B-036 の担当が、同じコミットで引用符を足し、規則のファイルを読めることを確かめるテスト（BundledSemgrepRules）を足しました
+- 再現の手順: semgrep --config .claude/skills/code-check/references/semgrep-rules.yml を動かすと、104 行目の pattern: rejectUnauthorized: false で Invalid YAML になる（semgrep 1.188.0）
+- 直したコミット: 4bd709b
+- 修正版:
+- 直した日:
+- 担当: 修正 B-036 の担当（2026-12-05 17:54）
