@@ -260,6 +260,37 @@ class MovedBase(unittest.TestCase):
         self.assertEqual(len(merge_base(self.root, "base")), 40)
 
 
+class BundledSemgrepRules(unittest.TestCase):
+    """同梱の semgrep の規則が、正規表現の経路（V02）と同じ形を重大にするか。規則の読み込みの失敗も、ここで落ちる。"""
+
+    SAMPLE = (
+        'const { exec, execSync } = require("child_process");\n'
+        "function a(cmd) { exec(cmd); }\n"
+        "function b(cmd) { execSync(cmd, {}); }\n"
+        "function c(x) { exec(`ls ${x}`); }\n"
+        'function d(x) { exec("ls " + x); }\n'
+        'function e() { exec("ls -l"); }\n'
+        "function f() { exec(`ls -l`); }\n"
+    )
+
+    def test_exec_rule_sees_variable_template_and_concat_but_not_fixed_strings(self):
+        import json
+        import tools
+        exe = tools.find("semgrep")
+        if not exe:
+            self.skipTest("semgrep が無い")
+        rules = HERE.parent / "references" / "semgrep-rules.yml"
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "sample.js"
+            src.write_text(self.SAMPLE, encoding="utf-8")
+            r = subprocess.run([exe, "scan", "--json", "--quiet", "--metrics=off", "--disable-version-check", "--config", str(rules), str(src)],
+                               capture_output=True, text=True, cwd=d)
+        data = json.loads(r.stdout)
+        self.assertEqual(data.get("errors"), [], data.get("errors"))
+        lines = sorted(x["start"]["line"] for x in data["results"] if x["check_id"].endswith("js-child-process-exec"))
+        self.assertEqual(lines, [2, 3, 4, 5])
+
+
 class BadRoot(unittest.TestCase):
     """root がディレクトリでないとき、検査せずに「検出なし」で通さない（B-032）。"""
 
