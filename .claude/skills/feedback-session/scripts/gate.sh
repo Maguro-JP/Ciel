@@ -6,7 +6,6 @@
 # 途中の文（ツールを呼ぶ間に書いた文）も会話に出るので、返答の中の文は全部見る。
 set -uo pipefail
 input="$(cat)"
-case "$input" in *'"stop_hook_active":true'*) exit 0;; esac
 # マーカーは .claude/feedback-session（トピック）か .claude/quiet（auto-dev などの自律の作業）。無ければ何もしない
 mark=""; for f in .claude/feedback-session .claude/quiet; do [ -f "$f" ] && { mark="$f"; break; }; done
 [ -n "$mark" ] || exit 0
@@ -16,6 +15,10 @@ import json, sys
 try:
     d = json.loads(sys.argv[1]); path = d.get("transcript_path")
 except Exception:
+    sys.exit(0)
+# 自分が止めた直後の再実行では見ない（差し戻しの返答をまた止めると終わらない）。
+# 入力の文字の並びではなく、JSON として読んだ値で見分ける。JSON は区切りの前後に空白や改行を入れてよいので、並びは 1 つに決まらない
+if d.get("stop_hook_active"):
     sys.exit(0)
 topic = sys.argv[2] or "<トピック>"
 if not path:
