@@ -125,6 +125,40 @@ class Directives(unittest.TestCase):
         self.assertEqual(out.count("（未実装）"), 3)  # 差し込むのは 3 件まで。毎ターンの文字を増やさない
         self.assertIn("ほかに未実装が 2 件", out)
 
+    def test_done_hint_is_injected_once_per_turn(self):
+        for i in range(3):
+            out = run(f"スキル {i} を足して", self.state)
+        self.assertEqual(out.count("済んだら directives.py --done <番号>"), 1)  # 行ごとには付けない
+        cli(self.state, "--done", "1")
+        cli(self.state, "--done", "2")
+        cli(self.state, "--done", "3")
+        self.assertNotIn("--done", run("どこまで進んだ?", self.state))  # 未実装が無ければ付けない
+
+    def set_ask(self, n: int) -> None:
+        """do_gate.py が、実装の跡があって通ったターンに残すマーク。"""
+        f = Path(self.state) / "t1.json"
+        st = json.loads(f.read_text(encoding="utf-8"))
+        st["ask"] = n
+        f.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+
+    def test_ask_mark_is_asked_once(self):
+        run("表を直して", self.state)
+        self.set_ask(1)
+        self.assertIn("前の指示（1）は実装が済んだか。済んだなら directives.py --done 1", run("どこまで進んだ?", self.state))
+        self.assertNotIn("前の指示", run("ほかには?", self.state))
+
+    def test_ask_mark_waits_for_human_turn(self):
+        run("表を直して", self.state)
+        self.set_ask(1)
+        self.assertEqual("", run("<task-notification>検査が終わった</task-notification>", self.state))  # 通知のターンでは消さない
+        self.assertIn("前の指示（1）", run("どこまで進んだ?", self.state))
+
+    def test_ask_mark_for_done_directive_is_dropped(self):
+        run("表を直して", self.state)
+        self.set_ask(1)
+        cli(self.state, "--done", "1")
+        self.assertNotIn("前の指示", run("どこまで進んだ?", self.state))
+
     def test_cli_without_session_id_reads_newest_file(self):
         run("古いセッションの指示で", self.state, sid="old")
         run("新しいセッションの指示で", self.state, sid="new")

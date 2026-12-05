@@ -8,6 +8,7 @@ CLAUDE.md やスキルに書いた決まりは、長い会話や圧縮のあと�
 
 指示ごとに、実装が済んだかを持つ。新しい 3 件だけを残す形では、4 件目の指示が来たときに、実装していない指示を忘れた。
 実装していない指示は、済みにするまで残し、差し込みの先頭に「（未実装）」を付けて並べる。
+済みにし忘れると未実装が溜まるので、do_gate.py が実装の跡のあるターンに残したマーク（ask）があれば、次のターンに 1 回だけ「済んだか」を聞く。
 
 引数があるときだけ、CLI として動く（標準入力を読まない）。
   directives.py --open                 実装していない指示を「番号 文」で 1 行ずつ出す。無ければ何も出さず、終了コード 1
@@ -59,7 +60,8 @@ def state_path(session_id: str) -> Path:
 
 
 def load(path: Path) -> dict:
-    """保存の形は {"turns", "cwd", "entries": [{"n", "t", "c", "ts", "done", "done_ts"}]}。
+    """保存の形は {"turns", "cwd", "ask", "entries": [{"n", "t", "c", "ts", "done", "done_ts", "asked"}]}。
+    ask は、do_gate.py が残すマーク（実装の跡があって通ったターンの、未実装のままの指示の番号）。asked は、その指示をもう聞いたか。
     done の無い古い形の指示は、実装していない物として読む（済んだかどうかが分からないので、忘れない側に倒す）。"""
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
@@ -135,6 +137,7 @@ def main() -> int:
     path = state_path(data.get("session_id") or "")
     st = load(path)
     st["turns"] += 1
+    ask = st.pop("ask", None)  # 聞くのは 1 回だけ。下の save で、マークを消した形を書く
     if isinstance(data.get("cwd"), str):
         st["cwd"] = data["cwd"]  # CLI が、セッションの ID の無い環境で、今の場所のファイルを選ぶのに使う
     keep, correction = classify(prompt)
@@ -155,10 +158,13 @@ def main() -> int:
     n = count_directives(prompt) if (prompt and not SYSTEMISH.search(prompt) and len(prompt) <= PASTE_LEN) else 0
     if n >= 2:
         lines.append(f"この一言には指示が {n} 個ある。分けて並べ、それぞれに ★ か ↩ を1行ずつ返す。やらなかったものは「やっていない」と書く。")
+    if ask is not None and any(e.get("n") == ask and not is_done(e) for e in st["entries"]):
+        lines.append(f"前の指示（{ask}）は実装が済んだか。済んだなら directives.py --done {ask}")
     if st["entries"]:
         rows, rest = shown(st["entries"])
         opened = any(not is_done(e) for e in rows)
-        lines.append("このセッションの指示（未実装が先。実装したら directives.py --done 番号）:" if opened else "このセッションの指示（新しい順）:")
+        # 済みにする手順は、行ごとではなく、見出しに 1 回だけ付ける（毎ターンの文字を増やさない）
+        lines.append("このセッションの指示（未実装が先。済んだら directives.py --done <番号>）:" if opened else "このセッションの指示（新しい順）:")
         lines.extend(f"- {label(e)}" for e in rows)
         if rest:
             lines.append(f"ほかに未実装が {rest} 件ある（directives.py --open）")

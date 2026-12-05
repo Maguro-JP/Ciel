@@ -8,7 +8,8 @@
 次のどれかに当たれば、1 回だけ差し戻す。重なっても文は 1 行。
   a. 人の発言が指示で、今の返答に、後に回す形・記録だけの形（DEFER）がある。引用（「」と ` ` と ``` の中）と、打ち消しの続く形（「待たずに」）は数えない
   b. 人の発言が指示で、実装の語（IMPL）があるのに、実装の跡が無く、返答に「やっていない」「できない」も無い
-  c. 人の発言が指摘か訂正（directives.py の CORRECTION か POINTED）なのに、実装の跡が無い
+  c. 人の発言が指摘か訂正（directives.py の CORRECTION か POINTED）なのに、実装の跡が無い。
+     止めるだけの訂正（STOP_WORDS だけで、ほかに指摘の語も実装の語も無い一言）は、止めることが答えなので当てない
 通すのは、最後の人の発言から後の自分の文に「❌」で始まる行（止められた層の名前と試した経路）があるとき。
 実装の跡は、成功した Edit・Write・NotebookEdit・Agent（担当に出した）の呼び出しと、Bash の git commit・git push・--apply・sed -i。
 
@@ -16,17 +17,24 @@ a の形は、今の返答（最後の通知や差し戻しから後の文）だ
 前の返答の同じ文を、通知で始まる返答のたびに差し戻し続ける。b と c は、直すまで残っている事実なので、通知で始まる返答でも見る。
 
 人の発言の見分けは verify-before-done の done_check.py の this_turn() と同じ（文字列か、tool_result の無い user の行で、NOT_HUMAN に当たらない物）。
-加えて、記録に印があれば先に見る。Claude Code 2.1.42 の記録で確かめた（2026-12-05）: 人の発言は origin.kind が human、
+加えて、記録に種類の欄（origin、isMeta、isCompactSummary）があれば先に見る。Claude Code 2.1.42 の記録で確かめた（2026-12-05）: 人の発言は origin.kind が human、
 通知は task-notification、ほかのセッションからの文は peer で isMeta が真、Stop フックの差し戻しは isMeta が真、要約は isCompactSummary が真。
 失敗した呼び出しの結果（tool_result）は is_error が真で、tool_use_id で呼び出しとつながる。
 
+実装の跡があり、どれにも当たらずに終わるターンは、差し戻さない。その指示が directives.py の保存で未実装のままなら、
+済みにし忘れを聞くマーク（ask）を残す。directives.py が、次の人の発言のターンに 1 回だけ聞く。聞くのは 1 つの指示に 1 回（asked）。
+
 差し戻した数は、種類（a、b、c）ごとに 1 行ずつ do_gate.jsonl に残す。フックの中ではネットワークを使わない。
+
+引数があるときだけ、CLI として動く（標準入力を読まない）。
+  do_gate.py --stats [--days 7]   この N 日に差し戻した数を、種類ごとに 1 行で出す（週 1 回の skill-upkeep が読む）
 
 環境変数:
   DO_GATE_OFF=1                  止める
   FOLLOW_INSTRUCTIONS_STATE=dir  数の置き場（デフォルトは ~/.claude/state/follow-instructions。directives.py と同じ）
 """
 
+import argparse
 import json
 import os
 import re
@@ -46,6 +54,8 @@ NEG_SPAN = 20
 # 実装の語。「追加しないで」「実装するな」は実装の指示ではない
 IMPL = re.compile(r"(?:実装|用意|追加|対応|組み込)(?!しな|するな)|作れ|作って(?!い[るたま])|足せ|足して|直せ|直して|入れろ|入れて|させろ")
 POINTED = re.compile(r"おかしい|間違|バグ|壊れ|動かない|直ってない|直っていない|できてない|できていない|抜けて|ずれて")
+# 止めるだけの訂正の語。directives.py の CORRECTION のうち、止めることが答えになる物
+STOP_WORDS = re.compile(r"やめて|やめろ|するな|しないで|使うな|やるな|書くな|禁止")
 NOT_DONE = re.compile(r"やっていない|やっていません|できない|できません")
 BLOCKED_LINE = re.compile(r"(?m)^\s*❌")
 TRACE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "Agent", "Task")  # MultiEdit と Task は、同じツールの前の名前
@@ -126,9 +136,63 @@ def deferred(reply: str) -> str:
     return ""
 
 
-def record(session_id, kind: str, hit: str) -> None:
+def pointed_out(user: str, correction) -> str:
+    """人の発言にある、指摘か訂正の語。無いときと、止めるだけの訂正のときは空。"""
+    m = POINTED.search(user) or correction.search(STOP_WORDS.sub(" ", user))
+    if not m and IMPL.search(user):
+        m = correction.search(user)  # 止める語と実装の語が並ぶ一言（「やめて、こっちを直して」）は、直す所がある
+    return m.group(0) if m else ""
+
+
+def mark_open(directives, session_id, user: str) -> None:
+    """実装の跡があって通ったターンの指示が、未実装のままなら、済みにし忘れを聞くマークを残す。Stop の差し戻しは増やさない。"""
+    path = directives.state_path(str(session_id or ""))
+    if not path.is_file():
+        return
+    st = directives.load(path)
+    head = user[:directives.MAX_LEN]
+    for e in reversed(st["entries"]):
+        if e["t"] == head and not directives.is_done(e):
+            if not e.get("asked"):
+                e["asked"] = True
+                st["ask"] = e.get("n", 0)
+                directives.save(path, st)
+            return
+
+
+def state_dir() -> Path:
     base = os.environ.get("FOLLOW_INSTRUCTIONS_STATE")
-    root = Path(base) if base else Path.home() / ".claude" / "state" / "follow-instructions"
+    return Path(base) if base else Path.home() / ".claude" / "state" / "follow-instructions"
+
+
+def stats(days: int) -> int:
+    """この days 日に差し戻した数を、種類ごとに 1 行で出す。"""
+    since = time.time() - days * 86400
+    n = {"a": 0, "b": 0, "c": 0}
+    try:
+        rows = (state_dir() / "do_gate.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        rows = []
+    for line in rows:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("kind") in n and isinstance(r.get("ts"), (int, float)) and r["ts"] >= since:
+            n[r["kind"]] += 1
+    print(f"do_gate: この {days} 日の差し戻し a {n['a']} / b {n['b']} / c {n['c']}（合計 {sum(n.values())}）")
+    return 0
+
+
+def cli(argv: list) -> int:
+    ap = argparse.ArgumentParser(description="do_gate.py が差し戻した数を読む")
+    ap.add_argument("--stats", action="store_true", required=True, help="種類（a、b、c）ごとの数を 1 行で出す")
+    ap.add_argument("--days", type=int, default=7, help="数える日数（デフォルトは 7）")
+    return stats(ap.parse_args(argv).days)
+
+
+def record(session_id, kind: str, hit: str) -> None:
+    root = state_dir()
     try:
         root.mkdir(parents=True, exist_ok=True)
         row = {"ts": int(time.time()), "session": re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or ""))[:40], "kind": kind, "hit": hit}
@@ -163,7 +227,7 @@ def main() -> int:
     if not user or BLOCKED_LINE.search(said):
         return 0
     instructed = directives.classify(user)[0] or directives.count_directives(user) > 0
-    pointed = directives.CORRECTION.search(user) or POINTED.search(user)
+    pointed = pointed_out(user, directives.CORRECTION)
     done = implemented(st)
     hits = []
     if instructed:
@@ -174,8 +238,10 @@ def main() -> int:
         if word and not done and not NOT_DONE.search(said):
             hits.append(("b", word.group(0), f"「{user[:30]}」に実装の跡が無い"))
     if pointed and not done:
-        hits.append(("c", pointed.group(0), ""))
+        hits.append(("c", pointed, ""))
     if not hits:
+        if instructed and done:
+            mark_open(directives, d.get("session_id"), user)
         return 0
     for kind, hit, _ in hits:
         record(d.get("session_id"), kind, hit)
@@ -191,4 +257,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(cli(sys.argv[1:]) if len(sys.argv) > 1 else main())

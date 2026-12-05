@@ -52,6 +52,18 @@ class DoGate(unittest.TestCase):
                            capture_output=True, text=True, env=env)
         return r.returncode, r.stderr
 
+    def cli(self, *args: str) -> str:
+        env = dict(os.environ, FOLLOW_INSTRUCTIONS_STATE=str(self.dir / "state"))
+        return subprocess.run([sys.executable, "-I", str(HOOK), *args], input="", capture_output=True, text=True, env=env, check=True).stdout
+
+    def put_directives(self, **entry) -> Path:
+        """directives.py の保存の形で、指示を 1 件置く（セッションは run_hook と同じ s1）。"""
+        f = self.dir / "state" / "s1.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        row = dict({"n": 3, "t": "表を直して", "c": False, "ts": 1, "done": False, "done_ts": 0}, **entry)
+        f.write_text(json.dumps({"turns": 3, "entries": [row]}, ensure_ascii=False), encoding="utf-8")
+        return f
+
     def kinds(self):
         f = self.dir / "state" / "do_gate.jsonl"
         return [json.loads(l)["kind"] for l in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
@@ -155,6 +167,58 @@ class DoGate(unittest.TestCase):
         self.assertIn("指摘を直していない", err)
         self.assertIn("「あとで」", err)
         self.assertEqual(self.kinds(), ["a", "b", "c"])
+
+    def test_stop_only_correction_needs_no_trace(self):
+        # 止めることが答えの訂正。実装の跡は要らない
+        for said in ("それはやめて", "この PR にテストは追加しないで", "main に push するな", "その語は使うな。禁止"):
+            with self.subTest(said=said):
+                self.assertEqual(self.run_hook([human(said), *LOOK, say("★ やめました。")]), (0, ""))
+        self.assertEqual(self.kinds(), [])
+
+    def test_stop_word_with_other_pointing_is_still_checked(self):
+        for said in ("何度も言わせるな。やめて", "やめて。表が壊れた", "勝手に変えるな", "やめて、元に戻して", "それはやめて、こっちを直して"):
+            with self.subTest(said=said):
+                code, err = self.run_hook([human(said), *LOOK, say("★ 分かりました。")])
+                self.assertEqual(code, 2)
+                self.assertIn("指摘を直していない", err)
+
+    # 実装の跡があって通ったターンは、差し戻さずに、済みにし忘れを聞くマークを残す
+    def test_passed_turn_marks_open_directive_once(self):
+        f = self.put_directives()
+        rows = [human("表を直して"), *EDIT, say("★ 表を直しました。")]
+        self.assertEqual(self.run_hook(rows), (0, ""))
+        self.assertEqual(json.loads(f.read_text(encoding="utf-8"))["ask"], 3)
+        # マークを読む側（directives.py）を、同じ置き場で動かす。2 本のフックが同じ形で読み書きしていることを見る
+        env = dict(os.environ, FOLLOW_INSTRUCTIONS_STATE=str(self.dir / "state"))
+        env.pop("FOLLOW_INSTRUCTIONS_OFF", None)
+        r = subprocess.run([sys.executable, "-I", str(HOOK.parent / "directives.py")], input=json.dumps({"session_id": "s1", "prompt": "どこまで進んだ?"}),
+                           capture_output=True, text=True, env=env, check=True)
+        self.assertIn("前の指示（3）は実装が済んだか。済んだなら directives.py --done 3", r.stdout)
+        self.assertEqual(self.run_hook(rows + [human("<task-notification>検査が終わった</task-notification>"), say("✅ 検査: 通りました。")]), (0, ""))
+        self.assertNotIn("ask", json.loads(f.read_text(encoding="utf-8")))  # 同じ指示を 2 回聞かない
+
+    def test_no_mark_without_trace_or_when_blocked_or_done(self):
+        cases = [("実装の跡が無い", {"t": "表を見て"}, [human("表を見て"), *LOOK, say("★ 表は docs/USAGE.md にあります。")], 0),
+                 ("差し戻したターン", {}, [human("表を直して"), *EDIT, say("🔵 残りは次のサイクルで直します。")], 2),
+                 ("もう済みの指示", {"done": True}, [human("表を直して"), *EDIT, say("★ 表を直しました。")], 0)]
+        for name, entry, rows, code in cases:
+            with self.subTest(name=name):
+                f = self.put_directives(**entry)
+                self.assertEqual(self.run_hook(rows)[0], code)
+                self.assertNotIn("ask", json.loads(f.read_text(encoding="utf-8")))
+
+    # 差し戻した数を読む
+    def test_stats_counts_each_kind_in_one_line(self):
+        f = self.dir / "state" / "do_gate.jsonl"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        now = int(__import__("time").time())
+        rows = [{"ts": now, "kind": "a"}, {"ts": now, "kind": "a"}, {"ts": now, "kind": "c"}, {"ts": 1, "kind": "b"}]  # ts が 1 の行は、期間の外
+        f.write_text("".join(json.dumps(r) + "\n" for r in rows) + "壊れた行\n", encoding="utf-8")
+        self.assertEqual(self.cli("--stats"), "do_gate: この 7 日の差し戻し a 2 / b 0 / c 1（合計 3）\n")
+        self.assertEqual(self.cli("--stats", "--days", "100000"), "do_gate: この 100000 日の差し戻し a 2 / b 1 / c 1（合計 4）\n")
+
+    def test_stats_without_file_is_zero(self):
+        self.assertEqual(self.cli("--stats"), "do_gate: この 7 日の差し戻し a 0 / b 0 / c 0（合計 0）\n")
 
     # 通す入力
     def test_stop_hook_active_passes(self):
