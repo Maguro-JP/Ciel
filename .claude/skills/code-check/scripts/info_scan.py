@@ -47,6 +47,24 @@ TELEMETRY = re.compile(r"\b(pyperclip|navigator\.clipboard|clipboard\.(write|cop
 LLM_TOKEN = re.compile(r"(max|num|n|total|input|output|cache|cached|used|remaining|prompt|completion)_?tokens?\b|\btokens\b|tokens?\(|token_count|token数|トークン", re.I)
 
 
+AGE_BARE = re.compile(r"(?<![\w.])age(?!\w)", re.I)
+AGE_VALUE = re.compile(r"(?<![\w.])age\s*(?:[:=]\s*(?:int\b|\d)|\s+int(?:eger)?\b)", re.I)
+AGE_ELAPSED = re.compile(r"\b(now|mtime|ctime|atime|time|timestamp|sec(onds?)?|delta|elapsed|ttl|expire\w*|cache)\b|\bstart\b", re.I)
+AGE_PERSON = re.compile(r"\b(user|person|member|customer|patient|student|employee|child|birth\w*|name)\b|氏名|生年月日", re.I)
+
+
+def age_hits(lines: list) -> int:
+    """素の age が人の年齢を指す行の数。経過の時間（age = now - mtime）は数えない。
+    整数の代入か型の宣言、または前後 3 行に人を示す語がある行だけ数える（線引きは推測）。"""
+    n = 0
+    for i, line in enumerate(lines):
+        if not AGE_BARE.search(line) or AGE_ELAPSED.search(line):
+            continue
+        if AGE_VALUE.search(line) or AGE_PERSON.search("\n".join(lines[max(0, i - 3):i + 4])):
+            n += 1
+    return n
+
+
 def secret_word(bare: str) -> bool:
     """鍵を指す語があるか。token だけのときは、LLM のトークン数の話（token-efficiency など）を外す。"""
     words = {m.group(1).lower() for m in re.finditer(SECRET_ID, bare, re.I)}
@@ -123,7 +141,7 @@ def scan_text(rel: str, text: str, test: bool = False) -> list:
     if not test and (ext in CODE or ext in (".sql", ".csv", ".json", ".yaml", ".yml", ".prisma", ".graphql")):
         head = "\n".join(lines[:1] if ext == ".csv" else lines)
         for name, rx in PII:
-            n = len(re.findall(rx, head, re.I))
+            n = len(re.findall(rx, head, re.I)) + (age_hits(head.splitlines()) if name == "生年月日・年齢" else 0)
             if n:
                 out.append(Finding("情報", rel, 0, "I09", f"扱っている個人情報: {name}（{n} 箇所）", "保存先・期間・暗号化を README の「情報の扱い」に書く"))
     return out

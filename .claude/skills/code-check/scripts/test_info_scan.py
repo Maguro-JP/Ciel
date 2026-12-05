@@ -65,6 +65,12 @@ class Text(unittest.TestCase):
         for src in ("user_age = 30\n", "d = {'age': 30}\n", "age INTEGER NOT NULL,\n"):
             self.assertIn("I09", ids(info_scan.scan_text("m.py", src)), src)
 
+    def test_bare_age_needs_a_person_cue(self):
+        for src in ("age = 30\n", "age: int\n", "def f(user):\n    x = 1\n    age = row[2]\n"):
+            self.assertIn("I09", ids(info_scan.scan_text("m.py", src)), src)
+        for src in ("max_age = 3600\n", "cache_age = 10\n", "user = 1\nage = time.time() - start\n", "age = row[2]\n"):
+            self.assertNotIn("I09", ids(info_scan.scan_text("m.py", src)), src)
+
     def test_test_files_only_output_rules(self):
         f = info_scan.scan_text("test_a.py", "os.chmod(key, 0o" + "644)\nclass U:\n    email = 1\n", test=True)
         self.assertEqual(f, [])
