@@ -226,7 +226,7 @@ class Repo(unittest.TestCase):
             self.skipTest("ruff と bandit が無い")
         (self.root / "one.py").write_text(src, encoding="utf-8")
         last = len(src.splitlines())
-        rank = {"重大": 2, "注意": 1}
+        rank = {"重大": 3, "注意": 2, "情報": 1}
         out = {}
         for name, found in (("bandit", vuln_scan.bandit_findings(self.root, ["one.py"])), ("ruff", vuln_scan.ruff_findings(self.root, ["one.py"])), ("正規表現", vuln_scan.scan_text("one.py", src))):
             sevs = [f.sev for f in found if f.line == last and f.id not in ("F821",)]
@@ -247,6 +247,11 @@ class Repo(unittest.TestCase):
         """timeout の無い requests（B113、S113）は、どの経路でも注意。timeout があれば出さない。"""
         self.assertEqual(self._sev_by_path("import requests\nrequests.get(u)\n"), {"bandit": "注意", "ruff": "注意", "正規表現": "注意"})
         self.assertEqual(self._sev_by_path("import requests\nrequests.get(u, timeout=3)\n"), {"bandit": None, "ruff": None, "正規表現": None})
+
+    def test_same_severity_random(self):
+        """random（B311、S311）は、鍵やトークンの近くなら重大、それ以外は情報を、どの経路でも同じにする。"""
+        self.assertEqual(self._sev_by_path("import random\nx = random.random()\n"), {"bandit": "情報", "ruff": "情報", "正規表現": "情報"})
+        self.assertEqual(self._sev_by_path("import random\ntoken = random.random()\n"), {"bandit": "重大", "ruff": "重大", "正規表現": "重大"})
 
     def test_same_severity_xml_parse(self):
         """細工した XML を読む形（B313〜B319、S313〜S319）は、どの経路でも重大。defusedxml なら出さない。"""

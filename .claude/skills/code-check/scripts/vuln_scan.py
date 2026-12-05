@@ -74,13 +74,16 @@ def tool_sev(code, lines, row, sev):
         return "重大"
     if n == "113":
         return "注意"
+    if n == "311":
+        return sev_random(lines, row - 1, None) if line else sev
     if n in ("303", "324"):
         return sev_weak_hash(lines, row - 1, re.search(r"\b(md5|sha1)\b", line, re.I) or re.search("", line)) if line else sev
     return sev
 
 
 def sev_random(lines, i, m):
-    return "重大" if near(lines, i, SECRET_NEAR) else None
+    # 鍵の近く以外は、検出は残して情報にする（B311・S311 と同じ重さ。私の推測で、親が決めた）
+    return "重大" if near(lines, i, SECRET_NEAR) else "情報"
 
 
 def sev_dom(lines, i, m):
@@ -262,7 +265,7 @@ PATTERNS = [
 ]
 
 RUFF_HIGH = {"S102", "S105", "S106", "S107", "S108", "S301", "S302", "S306", "S307", "S313", "S314", "S315", "S316", "S317", "S318", "S319", "S501", "S502", "S503", "S504", "S506", "S602", "S604", "S605", "S608", "S609", "S701", "S702"}
-RUFF_SKIP = {"S101", "S110", "S112", "S311", "S404", "S603", "S607", "S104"}  # 正規表現側で狭く見る物と、呼び出しごとに鳴る物
+RUFF_SKIP = {"S101", "S110", "S112", "S404", "S603", "S607", "S104"}  # 正規表現側で狭く見る物と、呼び出しごとに鳴る物
 RUFF_FIX = {"S102": "exec を使わない", "S105": "環境変数か保管庫から読む", "S106": "環境変数か保管庫から読む", "S107": "既定値を空にして環境変数から読む",
             "S108": "tempfile を使う", "S301": "json にする", "S302": "json にする", "S307": "ast.literal_eval にする", "S501": "verify を戻す",
             "S506": "yaml.safe_load にする", "S602": "配列で渡し shell=False", "S604": "shell=False", "S605": "subprocess.run に配列で渡す",
