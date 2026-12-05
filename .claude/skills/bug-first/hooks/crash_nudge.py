@@ -55,8 +55,9 @@ TEST_CMD = re.compile(r"\bpytest\b|\bunittest\b|\btest_\w+\.py\b|\w+_test\.(?:py
 TEST_OUT = re.compile(r"^Ran \d+ tests? in |^(?:FAIL|ERROR): \w+ \(|^=+ (?:FAILURES|ERRORS|test session starts|short test summary info) =+|^test result: (?:ok|FAILED)"
                       r"|^running \d+ tests?$|^Tests:\s+\d+ |^--- (?:FAIL|PASS): |^(?:ok|FAIL)\s+\S+\s+[\d.]+s$", re.M)
 # 探すコマンドと、ソースや文書を見るコマンド。出力にマークの文字があっても、クラッシュではない
+# 引用符の中の「|」（sed の正規表現など）は、コマンドの区切りではない
 SEARCH_CMD = re.compile(r"(?:^|[;&|(]\s*)(?:grep|egrep|fgrep|rg|ag|ack)\b|\bgit\s+(?:-C\s+\S+\s+)?(?:grep|diff|show|log|blame)\b")
-VIEW_SRC = re.compile(r"(?:^|[;&|(]\s*)(?:cat|head|tail|less|more|nl|bat|sed|awk)\b[^;&|]*\.(?:py|pyi|js|mjs|cjs|ts|tsx|jsx|rs|go|java|kt|c|cc|cpp|h|hpp|cs|rb|php|sh|bash|md|json|ya?ml|toml|html|css)\b")
+VIEW_SRC = re.compile(r"""(?:^|[;&|(]\s*)(?:cat|head|tail|less|more|nl|bat|sed|awk)\b(?:'[^'\n]*'|"[^"\n]*"|[^;&|'"])*\.(?:py|pyi|js|mjs|cjs|ts|tsx|jsx|rs|go|java|kt|c|cc|cpp|h|hpp|cs|rb|php|sh|bash|md|json|ya?ml|toml|html|css|txt|rst|cfg|ini|conf)\b""")
 FRAME = re.compile(r'^\s*File "([^"\n]+)", line \d+', re.M)
 OWN_SCRIPT = re.compile(r"^<(?:string|stdin)>$")
 INSTALLED = re.compile(r"site-packages|dist-packages|/lib/python\d|node_modules")

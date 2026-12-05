@@ -321,6 +321,9 @@ class Crash(unittest.TestCase):
             ("cat scripts/test_hooks.py", TRACEBACK),
             ("sed -n 1,80p docs/notes.md", TRACEBACK),
             ("git diff HEAD~1", TRACEBACK),
+            # ソースの行を出しただけ。正規表現の中の「|」と、拡張子が py 以外のファイルでも、クラッシュの出力ではない
+            ("sed -n '/Segmentation fault|SIGSEGV/p' hooks/crash_nudge.py", '    ("Segmentation fault", re.compile(r"Segmentation fault|\\bSIGSEGV\\b")),\n'),
+            ("sed -n 42p notes.txt", '    ("Segmentation fault", re.compile(r"Segmentation fault|\\bSIGSEGV\\b")),\n'),
             ("python3 -c 'print(x)'", own),
             ("pip install nothing", installed),
             ("python3 app/main.py", TRACEBACK.replace("ValueError: invalid literal for int() with base 10: 'x'", "KeyboardInterrupt")),
