@@ -8,14 +8,17 @@
 見るのは、次が全部そろったとき。
   1. リポジトリの根にマーカー .claude/quiet がある（auto-dev と long-dev がサイクルの始めに置き、全体を止めるときに外す）
   2. このターンを始めたのが、人の一言ではない物（エージェントの終わりの通知、予約の起動、ルーティンの通知）か、
-     long-dev・auto-dev を起動する一言（ルーティンのプロンプトを含む）。人がほかの話をしたターンは見ない（ユーザーの一言が先）
+     long-dev・auto-dev を起動する一言（ルーティンのプロンプトを含む）。人がほかの話をしたターンは見ない（ユーザーの一言が先）。
+     人がほかの話をしたあとの、通知・wake・差し戻しで起きたターンも見ない（ユーザーが指示した作業の続き。directed で見分ける）
   3. 親のセッションから分けた子ではない
 差し戻すのは、次のどちらか。
   a. 裏で動いているエージェント（Agent の run_in_background で立て、終わりの通知がまだ来ていない物）が 0 本
   b. bug-squad の squad.py --check が 1（担当の無い致命的・重いがある）。squad.py が無いリポジトリでは見ない
 通る行（返答の中）:
   「🔵 エージェント: 立てない（理由）」。a は理由に サイクルの終わり・上限・停止 のどれか、b は 上限・停止 のどれかがあるとき。
-  変わりが無いことは、立てない理由にしない（常にエージェントを稼働させる。サイクルは、必ず実装して終える）
+  変わりが無いことは、立てない理由にしない（常にエージェントを稼働させる）。
+  理由が上限だけのときは、そのターンに親が自分で実装した跡（Edit・Write・NotebookEdit の呼び出しか、Bash の git commit・git push）か、
+  ❌ で始まる行（止められた層の名前）があるときだけ通す。上限は、実装を止める・待つ・放置する理由にならない
   「❌ auto-dev 停止: …」（全体を止めた）
   b は、bug-squad の「🔵 担当: <理由>」と bug-first の「🔵 バグ: <理由>」でも通る（同じ件に、通る行を 2 種類求めない）
 bug-squad の squad_gate.py がこのターンを差し戻すときは、何も言わない。担当を立てれば両方が通るので、同じターンに 2 行出さない。
@@ -50,8 +53,12 @@ NOT_HUMAN = re.compile(r"^\s*(?:Stop hook feedback|<task-notification>|<wake\b|<
 COMMAND = re.compile(r"<command-name>/?(auto-dev|long-dev)?\b")  # 人が打ったスラッシュコマンド（記録では、人の一言の形にならない）
 ESCAPE = re.compile(r"(?m)^\s*[🔵❕]\s*エージェント[:：]\s*立てない[（(]([^）)\n]*)")
 STOPPED = re.compile(r"(?m)^\s*❌\s*auto-dev\s*停止[:：]")
-ANY_REASON = re.compile(r"(?:サイクル|周)の終わり|上限|停止|止め")  # 周は CLAUDE.md の言い方。文書はサイクルに揃える（glossary.md）
-BUG_REASON = re.compile(r"上限|停止|止め")
+ANY_REASON = re.compile(r"(?:サイクル|周)の終わり|停止|止め")  # 周は CLAUDE.md の言い方。文書はサイクルに揃える（glossary.md）
+BUG_REASON = re.compile(r"停止|止め")
+LIMIT_REASON = re.compile(r"上限")  # この理由だけのときは、親が自分で実装した跡が要る
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+GIT_WRITE = re.compile(r"\bgit\b[^\n;|&]*?\s(?:commit|push)\b")
+CANNOT = re.compile(r"(?m)^\s*❌\s*\S")  # 止められて実装できなかったことを書いた行（層の名前、試した経路）
 BUG_ESCAPE = re.compile(r"(?m)^\s*[❕🔵❗!✅❌🟡]\s*(?:担当|バグ)[:：]\s*\S")  # bug-squad と bug-first の通る行
 NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
 DONE_STATES = ("completed", "failed", "killed", "stopped", "error", "cancelled", "canceled", "timeout")
@@ -177,6 +184,11 @@ def running(st: dict, now: datetime, max_hours: float) -> int:
     return n
 
 
+def implemented(st: dict) -> bool:
+    """このターンに、親が自分で実装した跡があるか。編集のツールの呼び出しか、Bash の git commit・git push。"""
+    return any(c["name"] in EDIT_TOOLS or (c["name"] == "Bash" and GIT_WRITE.search(c["input"]["command"])) for c in st["calls"])
+
+
 def squad_check(root: Path) -> str:
     """担当の無い致命的・重いがあれば、その 1 行（squad.py --check の出力の最初の行）。無いか、squad.py が無いか、動かなければ空。"""
     f = root / SQUAD
@@ -224,8 +236,8 @@ def main() -> int:
     start = st["start"]
     if not start or CHILD.search(st["first_human"]) or CHILD.search(start["text"][:2000]):
         return 0
-    if start["human"] and not CYCLE.search(start["text"]):
-        return 0  # 人がほかの話をしたターン。ユーザーの一言が先
+    if st["directed"]:
+        return 0  # 人がほかの話をしたターンと、その続き（通知で起きたターン）。ユーザーの一言が先
     last = d.get("last_assistant_message")
     said = "\n".join(st["said"]) + "\n" + (last if isinstance(last, str) else "")
     if STOPPED.search(said):
@@ -235,21 +247,28 @@ def main() -> int:
         max_hours = max(0.1, float(os.environ.get("AGENT_GATE_MAX_HOURS", "6")))
     except ValueError:
         max_hours = 6.0
-    idle = running(st, datetime.now(timezone.utc), max_hours) == 0 and not ANY_REASON.search(reasons)
-    bug = "" if BUG_REASON.search(reasons) or BUG_ESCAPE.search(said) else squad_check(root)
+    # 上限の理由は、親が自分で実装したターン（か、止められたと書いたターン）でだけ通す
+    limit = bool(LIMIT_REASON.search(reasons))
+    carried = limit and (implemented(st) or bool(CANNOT.search(said)))
+    idle = running(st, datetime.now(timezone.utc), max_hours) == 0 and not (carried or ANY_REASON.search(reasons))
+    bug = "" if carried or BUG_REASON.search(reasons) or BUG_ESCAPE.search(said) else squad_check(root)
     if not idle and not bug:
         return 0
     if squad_gate_blocks(d, root):
         return 0  # squad_gate.py の 1 行に任せる。担当を立てれば、こちらの「0 本」も通る
+    if limit and not carried:
+        print("上限でエージェントを立てないサイクルは、親が自分で実装して終える（このターンに、編集も commit も push も無い）。"
+              "止められたなら「❌ できない: 層の名前、試した経路」を 1 行書く（auto-dev）", file=sys.stderr)
+        return 2
     fix = ("agents.py plan の顔ぶれを Agent（run_in_background、isolation: worktree）で立てる。"
-           "サイクルの終わり・上限・停止なら「🔵 エージェント: 立てない（理由）」を 1 行足す（auto-dev）")
+           "サイクルの終わり・停止なら「🔵 エージェント: 立てない（理由）」を 1 行足す。上限なら、親が自分で実装して同じ行を足す（auto-dev）")
     if idle and bug:
         msg = f"long-dev・auto-dev のサイクルなのに、動いているエージェントが 0 本で、担当の無いバグもある（{bug}）。squad.py --prompts の各件と、{fix}"
     elif idle:
         msg = f"long-dev・auto-dev のサイクルなのに、動いているエージェントが 0 本。{fix}"
     else:
         msg = (f"担当の無い致命的・重いバグがある（{bug}）。squad.py --prompts の各件に Agent を 1 本ずつ立て、--assign で担当を書く。"
-               "上限か停止なら「🔵 エージェント: 立てない（理由）」を 1 行足す（auto-dev）")
+               "停止なら「🔵 エージェント: 立てない（理由）」を 1 行足す。上限なら、親が引き取って直して同じ行を足す（auto-dev）")
     print(msg, file=sys.stderr)
     return 2
 
