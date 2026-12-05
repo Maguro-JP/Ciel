@@ -93,6 +93,7 @@ PLAN = re.compile(r"(?:し|やり|進め|配り|通し|残し|作り|直し|見|
 FUTURE = re.compile(r"来たら|届いたら|出たら|通ったら|落ちたら|終わったら|終えたら|済んだら|できたら|分かったら|わかったら|揃ったら|戻ったら|来次第|次第|あとで|後で|のあと(?:で|に)?|その後|これから|次に|続けて|引き続き")
 PUSHBACK = re.compile(r"しかし|ただし|とはいえ|おすすめしません|お勧めしません|の方が良い|のほうが良い|べきではない|やめた方が|やめたほうが|反対です|賛成できません|AI の判断で|私の判断で")
 OUT_LIMIT = 400_000  # 照合するツールの出力の上限（文字）
+SEEN_DAYS = 7  # 前の Stop で見た所の控えを残す日数（私の推測）。これより古い控えは、控えを書くときに消す
 
 
 def text_of(c) -> str:
@@ -210,6 +211,17 @@ def remember(session_id: str, key: str, count: int) -> None:
     try:
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps({"turn": key, "count": count}), encoding="utf-8")
+    except OSError:
+        pass
+    # 控えはセッションごとに 1 つ増える。終わったセッションの物を残さないよう、古い控えだけを消す（ほかのファイルには触らない）
+    try:
+        old = time.time() - SEEN_DAYS * 86400
+        for g in f.parent.glob("seen-*.json"):
+            try:
+                if g != f and g.stat().st_mtime < old:
+                    g.unlink()
+            except OSError:
+                pass
     except OSError:
         pass
 

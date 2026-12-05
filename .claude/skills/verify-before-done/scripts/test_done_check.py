@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -239,6 +240,19 @@ class DoneCheck(unittest.TestCase):
         code, err = self.run_rows(turn + turn, "carry")
         self.assertEqual(code, 2)
         self.assertIn(LINES[0][1], err)
+
+    # 控えはセッションごとに 1 つ増える。終わったセッションの物を残さないよう、控えを書くときに古い物を消す
+    def test_old_seen_files_are_removed(self):
+        state = self.dir / "state"
+        state.mkdir()
+        old, new, metrics = state / "seen-old.json", state / "seen-new.json", state / "metrics.jsonl"
+        for f in (old, new, metrics):
+            f.write_text("{}\n", encoding="utf-8")
+        long_ago = time.time() - 8 * 86400
+        for f in (old, metrics):   # metrics.jsonl は古くても控えではないので残す
+            os.utime(f, (long_ago, long_ago))
+        self.run_rows(self.replies(LINES[0][0]), "now")
+        self.assertEqual(sorted(p.name for p in state.iterdir()), ["metrics.jsonl", "seen-new.json", "seen-now.json"])
 
     # 訂正への返事
     def test_pushback_after_correction_is_blocked(self):
