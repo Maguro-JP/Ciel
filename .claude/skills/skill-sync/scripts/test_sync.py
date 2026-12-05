@@ -138,6 +138,23 @@ class TemplateHooks(unittest.TestCase):
             self.assertEqual((hooks / "lessons.sh").read_bytes(), (ROOT / ".claude/hooks/lessons.sh").read_bytes())
             self.assertEqual((hooks / "pr-nudge.sh").read_text(encoding="utf-8"), "古いフック\n")
 
+    def test_only_registers_the_hook_of_the_chosen_skill_and_no_other(self):
+        # --only lessons で、lessons.sh の登録（settings.json）が欠けていれば足すこと。
+        # 足さないと、ファイルが新しくても SessionStart で動かない。ほかのフック（pr-nudge.sh）の登録は、ファイルがあっても足さない
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            hooks = d / ".claude" / "hooks"
+            hooks.mkdir(parents=True)
+            for name in ("lessons.sh", "pr-nudge.sh"):
+                (hooks / name).write_bytes((ROOT / ".claude/hooks" / name).read_bytes())
+            r = subprocess.run([sys.executable, str(HERE / "sync.py"), str(d), "--apply", "--only", "lessons"],
+                               capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            cmds = [h["command"] for es in json.loads((d / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"].values()
+                    for e in es for h in e["hooks"]]
+            self.assertTrue(any(".claude/hooks/lessons.sh" in c for c in cmds), cmds)
+            self.assertFalse(any("pr-nudge.sh" in c for c in cmds), cmds)
+
 
 class StopGuard(unittest.TestCase):
     """bootstrap.sh は、既にあるファイルを上書きしない。配った先の test.sh と check.sh に古い 1 行（Stop の再入を、入力の

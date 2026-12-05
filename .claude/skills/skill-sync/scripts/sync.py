@@ -215,9 +215,15 @@ def drop_superseded(cur: dict) -> int:
     return n
 
 
-def settings_missing(target_root: Path):
+def _belongs_to(cmd: str, only) -> bool:
+    """登録のコマンドが、選んだスキル（スキルの中のフックと、同じ名前の .claude/hooks/<名前>.sh）のものか。"""
+    return any(f".claude/skills/{n}/" in cmd or f".claude/hooks/{n}.sh" in cmd for n in only)
+
+
+def settings_missing(target_root: Path, only=None):
     """ひな形にあって対象の settings.json に無いフックの登録。対象にファイルがあるものだけ。
-    起動の仕方だけが古い登録は、足さずに置き換える（cur["_reanchored"] に数を入れる）。"""
+    起動の仕方だけが古い登録は、足さずに置き換える（cur["_reanchored"] に数を入れる）。
+    only があるときは、選んだスキルのフックの登録だけ足し、ほかのスキルの登録は置き換えも外しもしない。"""
     try:
         tpl = json.loads((TEMPLATE / "settings.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -227,7 +233,7 @@ def settings_missing(target_root: Path):
         cur = json.loads(dst.read_text(encoding="utf-8")) if dst.exists() else {}
     except json.JSONDecodeError:
         return None, []
-    fixed = reanchor(cur, tpl) + drop_superseded(cur)
+    fixed = 0 if only is not None else reanchor(cur, tpl) + drop_superseded(cur)
     have = {h.get("command", "") for es in cur.get("hooks", {}).values() for e in es for h in e.get("hooks", [])}
     missing = []
     # ひな形にあるイベントの全部を見る。名前を決め打ちにしていたときは、あとから足したイベント
@@ -236,7 +242,7 @@ def settings_missing(target_root: Path):
         for e in entries:
             for h in e.get("hooks", []):
                 cmd = h.get("command", "")
-                if cmd not in have and _command_exists(cmd, target_root):
+                if cmd not in have and _command_exists(cmd, target_root) and (only is None or _belongs_to(cmd, only)):
                     missing.append((ev, e.get("matcher"), h))
     if fixed:
         cur["_reanchored"] = fixed
@@ -320,8 +326,9 @@ def main():
                     f.chmod(0o755)
 
     # フックのファイルと登録。スキルを入れたあとに見る（登録はファイルがあるものだけ足すため）
-    h_add, h_upd = hook_file_diffs(target_root, set(names) if a.only else None)
-    cur, missing = (None, []) if a.only else settings_missing(target_root)
+    only = set(names) if a.only else None
+    h_add, h_upd = hook_file_diffs(target_root, only)
+    cur, missing = settings_missing(target_root, only)
     fixed = (cur or {}).get("_reanchored", 0)
     guards = [] if a.only else stale_stop_guards(target_root)
     if a.apply and guards:
@@ -329,7 +336,7 @@ def main():
     if a.apply and (h_add or h_upd or missing or fixed):
         # コピーしたあとに登録を見直す。コピーで初めてファイルがそろうものがある
         apply_hooks(target_root, h_add, h_upd, cur if cur is not None else {}, [])
-        cur, missing = settings_missing(target_root)
+        cur, missing = settings_missing(target_root, only)
         if missing or (cur or {}).get("_reanchored"):
             apply_hooks(target_root, [], [], cur, missing)
 
