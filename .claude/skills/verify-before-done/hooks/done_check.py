@@ -111,6 +111,8 @@ def result_text(c) -> str:
 
 
 NOT_HUMAN = re.compile(r"^\s*(?:Stop hook feedback|\[SYSTEM NOTIFICATION|<task-notification>|\[escaped: system-reminder>|<wake reason=)")
+# 通知。ターンの始まりではないが、返答の区切りにはなる。差し戻し（Stop hook feedback）は同じ返答の続きなので、区切りにしない
+NOTICE = re.compile(r"^\s*(?:\[SYSTEM NOTIFICATION|<task-notification>|<wake reason=)")
 
 
 def recent(outs: list, limit: int = OUT_LIMIT) -> list:
@@ -134,8 +136,12 @@ def passed(outs: list) -> bool:
 
 
 def this_turn(path: str):
-    """(自分の文, 人の発言, 呼んだツールの名前, ツールの出力の並び)。最後の人の発言から後だけ。"""
-    texts, user, tools, outs = [], "", set(), []
+    """(自分の文, 人の発言, 呼んだツールの名前, ツールの出力の並び, 今の返答の文)。最後の人の発言から後だけ。
+
+    今の返答の文は、最後の区切り（人の発言か通知）から後の自分の文。経過の行と予定の行は、これだけを見る。
+    前の返答の行は、その返答の Stop で見ている。あとの Stop でも見ると、人の発言が来るまで、通知で始まる返答のたびに同じ行を差し戻す。
+    """
+    texts, user, tools, outs, start = [], "", set(), [], 0
     for line in open(path, encoding="utf-8", errors="replace"):
         try:
             e = json.loads(line)
@@ -145,8 +151,10 @@ def this_turn(path: str):
         if e.get("type") == "user":
             if isinstance(c, str) or not any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c):
                 if NOT_HUMAN.search(text_of(c)):
+                    if NOTICE.search(text_of(c)):
+                        start = len(texts)
                     continue  # 通知や差し戻しは人の発言ではない。ターンの始まりに数えず、証拠も消さない
-                texts, tools, outs = [], set(), []
+                texts, tools, outs, start = [], set(), [], 0
                 user = text_of(c)
             else:
                 outs.append(result_text(c))
@@ -160,7 +168,7 @@ def this_turn(path: str):
         t = text_of(c)
         if t.strip():
             texts.append(t)
-    return texts, user, tools, recent(outs)
+    return texts, user, tools, recent(outs), texts[start:]
 
 
 def record(session_id: str, row: dict) -> None:
@@ -210,7 +218,7 @@ def main() -> int:
     if not path or not os.path.isfile(path):
         return 0
     try:
-        texts, user, tools, outs = this_turn(path)
+        texts, user, tools, outs, reply = this_turn(path)
     except OSError:
         return 0
     if not texts:
@@ -229,9 +237,10 @@ def main() -> int:
     corrected = bool(CORRECTION.search(user or ""))
     directives = sum(1 for p in re.split(r"[\s。]+", user or "") if p and IMPERATIVE.search(p)) if len(user or "") <= 400 else 0
     marked = sum(1 for l in lines if l[0] in "★⭐↩⏎")
-    plan = sum(1 for l in lines if l[0] in MARKS and PLAN.search(l))
-    future = future_plans(lines)
-    progress = [l for l in lines if l[0] in MARKS and PROGRESS.search(l)]
+    said_now = [l.strip() for l in "\n".join(reply).splitlines() if l.strip()]
+    plan = sum(1 for l in said_now if l[0] in MARKS and PLAN.search(l))
+    future = future_plans(said_now)
+    progress = [l for l in said_now if l[0] in MARKS and PROGRESS.search(l)]
     uncovered = directives >= 2 and marked == 0 and not UNDONE.search(text)
     pushback = [l for l in lines if PUSHBACK.search(strip_quotes(l)) and "権限" not in l] if corrected else []
     # 完了の語を、このターンのツールの出力と照合する

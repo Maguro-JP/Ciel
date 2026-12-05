@@ -170,6 +170,41 @@ class DoneCheck(unittest.TestCase):
         code, err = self.run_rows(rows)
         self.assertEqual(code, 0, err)
 
+    # 経過の行と予定の行は、最後の区切り（人の発言、通知）から後の文だけを見る（B-047）。
+    # 前の返答の行は、その返答の Stop で見ている。あとの Stop でも見ると、通知で始まる返答のたびに 1 回ずつ差し戻す
+    def replies(self, first: str, last: str, notice: str = "<task-notification>precheck が終わりました</task-notification>"):
+        def said(s):
+            return {"type": "assistant", "message": {"content": [{"type": "text", "text": s}]}}
+        return [
+            {"type": "user", "message": {"content": "検査を流して"}},
+            said(first),
+            {"type": "user", "message": {"content": "Stop hook feedback:\n経過の行がある。"}},
+            said("🔵 検査: 出力は /tmp/precheck.log にあります。"),
+            {"type": "user", "message": {"content": notice}},
+            said(last),
+        ]
+
+    def test_lines_of_an_earlier_reply_are_not_blocked_again(self):
+        for first in ("🔵 検査: precheck を裏で動かしています。", "🔵 通ったらマージします。"):
+            for notice in ("<task-notification>precheck が終わりました</task-notification>",
+                           '<wake reason="external-event">check_suite</wake>',
+                           "[SYSTEM NOTIFICATION - 検査が終わりました]"):
+                code, err = self.run_rows(self.replies(first, "🔵 通知: 検査の結果は /tmp/precheck.log にあります。", notice))
+                self.assertEqual(code, 0, f"{first} {notice} {err}")
+                m = self.last_metric()
+                self.assertEqual((m["progress_lines"], m["future_plan_lines"], m["plan_lines"]), (0, 0, 0), first)
+
+    def test_lines_of_the_reply_after_a_notification_are_blocked(self):
+        for last, word in (("🔵 検査: もう 1 回、裏で動かしています。", "経過の行"), ("🔵 通ったらマージします。", "予定の行")):
+            code, err = self.run_rows(self.replies("🔵 検査: 出力は /tmp/precheck.log にあります。", last))
+            self.assertEqual(code, 2, last)
+            self.assertIn(word, err)
+        # 差し戻しは区切りではない。同じ返答の続きなので、差し戻しの前の行も見る
+        for first, word in (("🔵 検査: precheck を裏で動かしています。", "経過の行"), ("🔵 通ったらマージします。", "予定の行")):
+            code, err = self.run_rows(self.replies(first, "")[:4])
+            self.assertEqual(code, 2, first)
+            self.assertIn(word, err)
+
     # 訂正への返事
     def test_pushback_after_correction_is_blocked(self):
         code, err = self.run_hook("↩ 形: しかし、その形だと壊れます。https://example.invalid/x", user="違う。言った通りにして")
