@@ -301,6 +301,15 @@ class Crash(unittest.TestCase):
             ("tail -50 /tmp/app.log", "[12:00:01] FATAL: could not open the settings file\n", "FATAL"),
             ("tail -50 /tmp/run.log", "starting\n" + TRACEBACK, "Traceback"),
             ("cat input.dat | ./app", "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ('awk \'BEGIN{system("./app")}\' Makefile', "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ('awk \'BEGIN{"./app" | getline x; print x}\' Makefile', "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ('awk \'BEGIN{print 1 | "./app"}\' Makefile', "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ("sed -n '1e ./app' Makefile", "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ("sed 's/a/b/e' Makefile", "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ("sed -n 'w out.txt' Makefile", "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ('cat $(./app)', "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ('cat `./app`', "Segmentation fault (core dumped)\n", "Segmentation fault"),
+            ('cat Makefile\n./app', "Segmentation fault (core dumped)\n", "Segmentation fault"),
         ]
         for cmd, text, want in cases:
             hit = crash_nudge.crash(cmd, text)

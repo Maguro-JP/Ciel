@@ -59,14 +59,23 @@ TEST_OUT = re.compile(r"^Ran \d+ tests? in |^(?:FAIL|ERROR): \w+ \(|^=+ (?:FAILU
 SEARCH_CMD = re.compile(r"(?:^|[;&|(]\s*)(?:grep|egrep|fgrep|rg|ag|ack)\b|\bgit\s+(?:-C\s+\S+\s+)?(?:grep|diff|show|log|blame)\b")
 VIEW_SRC = re.compile(r"""(?:^|[;&|(]\s*)(?:cat|head|tail|less|more|nl|bat|sed|awk)\b(?:'[^'\n]*'|"[^"\n]*"|[^;&|'"])*\.(?:py|pyi|js|mjs|cjs|ts|tsx|jsx|rs|go|java|kt|c|cc|cpp|h|hpp|cs|rb|php|sh|bash|md|json|ya?ml|toml|html|css|txt|rst|cfg|ini|conf)\b""")
 # ファイルを読むだけのコマンド。拡張子が無いファイル（Makefile など）でも、中身を出しただけでクラッシュではない
-READ_ONLY = {"cat", "head", "tail", "less", "more", "nl", "bat", "sed", "awk", "cut", "sort", "uniq", "wc", "tr", "cd"}
+READ_ONLY = {"cat", "head", "tail", "less", "more", "nl", "bat", "sed", "awk", "cut", "uniq", "wc", "tr", "cd"}
 LOG_FILE = re.compile(r"\.(?:log|out|err)\b|/var/log/")  # ログは実行の出力が溜まった物なので、今まで通り見る
+
+
+# 読むだけのコマンドに見えて、別のコマンドを動かす・ファイルへ書く形（awk の system とコマンドへのパイプ、sed の e と w、置き換え $()・``・<()）
+RUNS_OTHER = re.compile(
+    r"\bsystem\s*\(|\|\s*&?\s*\"|\"\s*\|\s*getline\b|\$\(|`|[<>]\("
+    r"|\bsed\b[^;&|\n]*(?:\s-\w*i|--in-place)"
+    r"|(?:^|[;{}'\"\s\d$])[ewW]\s*(?=[\s;}'\"]|$)|/[gIimMp0-9]*[ew](?=\s|[;}'\"]|$)")
 
 
 def only_reads(cmd: str) -> bool:
     """引用符の外の区切りで分けた各部分が、すべてファイルを読むだけのコマンドか。"""
+    if RUNS_OTHER.search(cmd):
+        return False  # 読むだけと言えない形は、実行の出力として見る
     bare = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", "Q", cmd)
-    parts = [p.split() for p in re.split(r"[;&|]+", bare) if p.strip()]
+    parts = [p.split() for p in re.split(r"[;&|\n]+", bare) if p.strip()]
     return bool(parts) and all(p[0] in READ_ONLY for p in parts) and not LOG_FILE.search(cmd)
 
 
