@@ -14,7 +14,8 @@
   a. 裏で動いているエージェント（Agent の run_in_background で立て、終わりの通知がまだ来ていない物）が 0 本
   b. bug-squad の squad.py --check が 1（担当の無い致命的・重いがある）。squad.py が無いリポジトリでは見ない
 通る行（返答の中）:
-  「🔵 エージェント: 立てない（理由）」。a は理由に サイクルの終わり・上限・停止・変わりなし のどれか、b は 上限・停止 のどれかがあるとき
+  「🔵 エージェント: 立てない（理由）」。a は理由に サイクルの終わり・上限・停止 のどれか、b は 上限・停止 のどれかがあるとき。
+  変わりが無いことは、立てない理由にしない（常にエージェントを稼働させる。サイクルは、必ず実装して終える）
   「❌ auto-dev 停止: …」（全体を止めた）
   b は、bug-squad の「🔵 担当: <理由>」と bug-first の「🔵 バグ: <理由>」でも通る（同じ件に、通る行を 2 種類求めない）
 bug-squad の squad_gate.py がこのターンを差し戻すときは、何も言わない。担当を立てれば両方が通るので、同じターンに 2 行出さない。
@@ -46,9 +47,10 @@ CYCLE = re.compile(r"の long-dev。|(?:^|\s)/(?:auto-dev|long-dev)\b|(?:auto-de
 CHILD = re.compile(r"セッションやルーティンを作らない|親のセッションから分けた 1 本")
 NOT_HUMAN = re.compile(r"^\s*(?:Stop hook feedback|<task-notification>|<wake\b|<event\b|<system-reminder>|<local-command|<command-(?:name|message)>"
                        r"|\[Request interrupted|This session is being continued|\[SYSTEM NOTIFICATION)")
+COMMAND = re.compile(r"<command-name>/?(auto-dev|long-dev)?\b")  # 人が打ったスラッシュコマンド（記録では、人の一言の形にならない）
 ESCAPE = re.compile(r"(?m)^\s*[🔵❕]\s*エージェント[:：]\s*立てない[（(]([^）)\n]*)")
 STOPPED = re.compile(r"(?m)^\s*❌\s*auto-dev\s*停止[:：]")
-ANY_REASON = re.compile(r"(?:サイクル|周)の終わり|上限|停止|止め|変わりなし")  # 周は CLAUDE.md の言い方。文書はサイクルに揃える（glossary.md）
+ANY_REASON = re.compile(r"(?:サイクル|周)の終わり|上限|停止|止め")  # 周は CLAUDE.md の言い方。文書はサイクルに揃える（glossary.md）
 BUG_REASON = re.compile(r"上限|停止|止め")
 BUG_ESCAPE = re.compile(r"(?m)^\s*[❕🔵❗!✅❌🟡]\s*(?:担当|バグ)[:：]\s*\S")  # bug-squad と bug-first の通る行
 NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
@@ -72,6 +74,21 @@ def when(e: dict):
         return None
 
 
+def directed(human: bool, text: str):
+    """区切りの 1 件が、ユーザーの指示（True）か、サイクルの起動（False）か、どちらでもない（None）か。
+    None は、通知・wake・差し戻しのように、前の区切りの作業の続きを起こすだけの物。前の区切りのままにする。
+    上限のフック（limit_gate.py）が、ユーザーが指示した作業を止めないために使う。迷う形は、止めない側（True か None）に倒す。"""
+    if human:
+        return not CYCLE.search(text)
+    head = text[:400]  # 起動する一言は頭にある。通知や外のイベントの本文に出た語では、サイクルと見ない（400 は私の推測）
+    if "<task-notification>" in text[:600]:
+        return None
+    command = COMMAND.search(head)
+    if command:  # /auto-dev と /long-dev、それを回す /loop はサイクルの起動。ほかのコマンドは、ユーザーの指示
+        return not (command.group(1) or CYCLE.search(head))
+    return False if CYCLE.search(head) else None  # 予約の起動に入った、ルーティンのプロンプト
+
+
 def _clip(body: str) -> str:
     """結果の文の頭と終わり。長い出力を全部は持たない（失敗の理由は、たいてい終わりにある）。"""
     return body if len(body) <= 6000 else body[:3000] + "\n…\n" + body[-3000:]
@@ -79,8 +96,10 @@ def _clip(body: str) -> str:
 
 def scan(path: str) -> dict:
     """記録を 1 回読み、裏のエージェントの立てた・終わった、最後の起点（人の一言か通知か）、起点のあとの返答の文を集める。
-    calls と results は、起点のあとのツールの呼び出し（名前、コマンド、書いたファイル）とその結果。同じ見分けでターンを見る issue_gate.py が使う。"""
-    st = {"launch": {}, "agent_id": {}, "done": set(), "stopped_ids": set(), "start": None, "said": [], "first_human": "", "calls": [], "results": {}}
+    calls と results は、起点のあとのツールの呼び出し（名前、コマンド、書いたファイル）とその結果。同じ見分けでターンを見る issue_gate.py が使う。
+    directed は、いまの作業が、ユーザーの指示から続く物（True）か、サイクルの起動から続く物（False）か。どちらの区切りも無ければ None。"""
+    st = {"launch": {}, "agent_id": {}, "done": set(), "stopped_ids": set(), "start": None, "said": [], "first_human": "", "calls": [], "results": {},
+          "directed": None}
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             if '"user"' not in line and '"assistant"' not in line:
@@ -139,6 +158,9 @@ def scan(path: str) -> dict:
             st["start"] = {"human": human, "text": t}
             st["said"] = []
             st["calls"], st["results"] = [], {}
+            kind = directed(human, t)
+            if kind is not None:
+                st["directed"] = kind
             if human and not st["first_human"]:
                 st["first_human"] = t
     return st

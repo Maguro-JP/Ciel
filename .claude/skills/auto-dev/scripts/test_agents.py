@@ -5,7 +5,7 @@
   - long-dev・auto-dev のサイクルで、動いているエージェントが 0 本のまま終えるターンを差し戻し、1 本でも動いていれば通す
   - 人がほかの話をしたターン、マーカーの無いリポジトリ、決まった理由の「立てない」の行では通す
   - squad.py --check が 1 なら、エージェントが動いていても差し戻す（理由が上限か停止なら通す）
-  - 顔ぶれに、バグ探しと改善と、担当の無い各件に 1 本ずつの担当が入り、どれも裏（run_in_background）と worktree で立つ形になっている。上限に当たっていれば 0 本
+  - 顔ぶれに、バグ探しと改善と、担当の無い各件に 1 本ずつの担当が入り、どれも裏（run_in_background）と worktree で立つ形になっている。上限に当たっていれば 0 本で、親が自分で実装を続けると出す。上限に近いときは本数を絞るが、開発の 1 本を残す
   - バグ探しに渡す文に、open の Issue を読む手順（読む、帳簿に写す、Issue には書かない、読んだ記録は親が残す）が入っている
 """
 
@@ -95,6 +95,8 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.gate([human(ROUTINE), say("🔵 エージェント: 立てない（サイクルの終わり。残りは無い）")])[0], 0)
         self.assertEqual(self.gate([human(ROUTINE), say("❌ auto-dev 停止: 期限に達した")])[0], 0)
         self.assertEqual(self.gate([human(ROUTINE), say("🔵 エージェント: 立てない（面倒）")])[0], 2)
+        # 変わりが無いことは、立てない理由にならない（常にエージェントを稼働させる）
+        self.assertEqual(self.gate([human(ROUTINE), say("🔵 エージェント: 立てない（変わりなし）")])[0], 2)
 
     def test_unassigned_bug_is_sent_back_even_with_agents(self):
         squad = self.root / ".claude" / "skills" / "bug-squad" / "scripts"
@@ -157,9 +159,18 @@ class Plan(unittest.TestCase):
             self.assertIn(words, hunt)
 
     def test_limit_and_running(self):
-        self.assertEqual(self.plan("--limit", "rejected")["start"], [])
-        warn = self.plan("--limit", "allowed_warning", "--max", "8")
-        self.assertEqual([m["役"] for m in warn["start"]], ["バグ探し", "バグ修正"])
+        task = ("--task", "保存の画面 | app/save.py | 12 | 保存の画面を作る")
+        rejected = self.plan("--limit", "rejected", *task)
+        self.assertEqual(rejected["start"], [])
+        notes = "\n".join(rejected["notes"])
+        self.assertIn("親が自分で実装を続ける", notes)  # 立てられないあいだも、実装は止めない
+        for word in ("待つ", "予約"):
+            self.assertNotIn(word, notes)
+        # 上限に近いあいだも、開発（実装）を落とさない。バグの担当の次に、開発の 1 本を残す
+        warn = self.plan("--limit", "allowed_warning", "--max", "8", *task)
+        self.assertEqual([m["役"] for m in warn["start"]], ["バグ修正", "開発"])
+        self.assertEqual(warn["start"][0]["id"], "B-007")
+        self.assertEqual([m.get("id") or m["役"] for m in warn["later"]], ["B-009", "改善", "バグ探し"])
         self.assertEqual(len(self.plan("--max", "3", "--running", "2")["start"]), 1)
         skipped = self.plan("--max", "8", "--skip", "バグ探し,改善")
         self.assertNotIn("バグ探し", [m["役"] for m in skipped["start"]])
