@@ -42,6 +42,14 @@ class Text(unittest.TestCase):
         self.assertEqual([f.sev for f in info_scan.scan_text("notes.md", "https://deploy:p" + "w@artifacts.example.net")], ["注意"])  # 文書の中は注意
         self.assertEqual(info_scan.scan_text("notes.md", "https://deploy:p" + "w@host.example.net  # secret-leak-check: ignore"), [])
 
+    def test_shell_exit_code_echo_is_not_a_secret_output(self):
+        # 鍵の語がある文と、終了コードだけを出す echo が同じ行にあっても、echo は鍵を出していない（B-053）
+        self.assertEqual(info_scan.scan_text("a.sh", "cat to" + "ken.txt; echo \"rc=$?\""), [])
+        self.assertEqual(info_scan.scan_text("a.sh", "python3 x.py --to" + "ken \"${T}\" && echo \"rc=$?\""), [])
+        # 同じ文の中で鍵を echo するものは、これまで通り見つける
+        self.assertIn("I04", ids(info_scan.scan_text("a.sh", "echo $pass" + "word")))
+        self.assertIn("I04", ids(info_scan.scan_text("a.sh", "cat x; echo $api" + "_key")))
+
     def test_url_secret(self):
         f = info_scan.scan_text("a.js", "fetch('https://api.example.net/v1?api" + "_key=abc123')")
         self.assertIn("I05", ids(f))

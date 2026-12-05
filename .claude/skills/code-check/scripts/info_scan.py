@@ -75,6 +75,14 @@ def secret_word(bare: str) -> bool:
     return True
 
 
+def logs_secret(ext: str, line: str, bare: str) -> bool:
+    """出力の呼び出しと鍵の語が、同じ文にあるか。シェルは ; && || | で文が分かれるので、
+    `cat token.txt; echo "rc=$?"` のように、別の文にある鍵の語を echo の出力と数えない（B-053）。"""
+    if ext not in (".sh", ".bash"):
+        return bool(LOG_CALL.search(line)) and secret_word(bare)
+    return any(LOG_CALL.search(seg) and secret_word(seg) for seg in re.split(r"&&|\|\||[;|&]", bare))
+
+
 def doc_file(rel: str) -> bool:
     return Path(rel).suffix.lower() in (".md", ".rst", ".txt")
 
@@ -113,7 +121,7 @@ def scan_text(rel: str, text: str, test: bool = False) -> list:
         if line_ignored(line) or re.match(r"\s*(#|//|\*|/\*)", line):
             continue
         bare = strip_strings(line)
-        if ext in CODE and LOG_CALL.search(line) and secret_word(bare) and not re.search(r"\b(len|mask|redact|\*\*\*|hidden|\[REDACTED\])", line, re.I):
+        if ext in CODE and logs_secret(ext, line, bare) and not re.search(r"\b(len|mask|redact|\*\*\*|hidden|\[REDACTED\])", line, re.I):
             out.append(Finding("重大", rel, i + 1, "I04", "鍵やパスワードを出力している（記録や画面に残る）", "出さない。要るなら長さか末尾 4 文字だけ"))
         doc_sev = "注意" if doc_file(rel) else "重大"  # 文書の中は例が多い。例なら行末に secret-leak-check: ignore
         if URL_KEY.search(line) and "secret-leak-check: ignore" not in line:
