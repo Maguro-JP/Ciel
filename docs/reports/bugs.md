@@ -454,7 +454,7 @@
 - 知った所: B-027 の担当の調べ
 - 症状: RUFF_HIGH に S602 が入っているので、ruff の出した物は全部重大になる。同じ行が、環境によって検査を止めたり止めなかったりする
 - 再現の手順: subprocess.run("ls -la", shell=True) の 1 行を、ruff だけがある PATH と、bandit だけがある PATH で vuln_scan.py に通して比べる
-- 直したコミット: 89e7ccc
+- 直したコミット: e33d346
 - 修正版:
 - 直した日:
 - 担当: 修正 B-038 決まった文字列の shell=True を、ruff の S6（2026-12-05 17:51）
@@ -569,12 +569,12 @@
 
 ## B-048 上限の決まり（limit_gate.py、agents.py、auto-dev の SKILL.md）が、ユーザーが指示した作業と開発を止める
 - 重さ: 重い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-05 17:42
 - 知った所: ユーザーの一言（「俺の指示したことはやらせろ」「実装させろ」）と get_session の読み（2026-12-05）
 - 症状: rejected の記録を戻る時刻（週の上限なら最大 7 日先）まで信じるので、実際の状態が 2 時間ほどで allowed_warning に戻っても、フックが Agent と create_session を止め続けます。ユーザーが指示した作業の呼び出しも止めます。allowed_warning では、バグの担当とバグ探しだけを 2 本までにするので、上限に近いあいだは、どのリポジトリでも開発（実装）が止まります。「仕事の無いサイクルは、エージェントを立てずに 1 行で終える」と agent_gate.py の理由「変わりなし」は、「long-dev は常に自律して、常にエージェントを稼働させる」に反します
 - 再現の手順: checkpoint.py limit rejected --reset <7 日先> のあと、get_session の状態が allowed_warning に戻っても、Agent の呼び出しが戻る時刻まで止まる。agents.py plan --limit allowed_warning は開発と改善を立てない。--limit rejected は「戻る時刻に予約して待つ」と出す
-- 直したコミット:
+- 直したコミット: cc1ee32、70f09b5
 - 修正版:
 - 直した日:
 - 担当: 上限の決まりの担当（2026-12-05 17:43）
@@ -586,7 +586,7 @@
 - 知った所: B-042 の担当の報告（2026-12-05）
 - 症状: B-042（関数の名前 spawn）と同じ種類の誤検知です。表の語が、モジュールやコマンドの名前に当たっています
 - 再現の手順: python3 .claude/skills/user-terms/scripts/terms.py --files .claude/skills/code-check/references/patterns.md を動かすと、30 行目の secrets と 42 行目の audit が注意に出る
-- 直したコミット: ecf6f8f
+- 直したコミット: 97089cf
 - 修正版:
 - 直した日:
 - 担当: 修正 B-042 の担当（続き）（2026-12-05 17:52）
