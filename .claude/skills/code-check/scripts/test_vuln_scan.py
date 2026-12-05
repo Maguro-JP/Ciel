@@ -18,6 +18,11 @@ def ids(findings):
     return sorted({f.id for f in findings})
 
 
+def v02(name, src):
+    """V02（シェルを通すコマンド）の検出の重さ。"""
+    return [f.sev for f in vuln_scan.scan_text(name, src) if f.id == "V02"]
+
+
 class Patterns(unittest.TestCase):
     def test_python_bad(self):
         src = "\n".join([
@@ -65,6 +70,26 @@ class Patterns(unittest.TestCase):
     def test_js_ok(self):
         src = "\n".join(["el.textContent = user", "el.innerHTML = ''", "JSON.parse(s)", "execFile('ls', [p])"])
         self.assertEqual(vuln_scan.scan_text("a.js", src), [])
+
+    def test_shell_with_a_variable_is_high(self):
+        # 同じ行の組み立ての記号（f-string、+）だけで重大を決めていて、組み立てた変数を渡す形が注意で止まっていた（B-027）。
+        # 重大だけを差し込む code_nudge が黙るので、コマンドが決まった文字列でなければ重大にする（Bandit の B602、B605 と同じ分け方）
+        k = "sh" + "ell=True"
+        for src in ("subprocess.run(cmd, " + k + ")",
+                    "subprocess.run(\n    cmd,\n    " + k + ",\n)",  # 整形で行が分かれた形。コマンドは shell=True の行に無い
+                    chr(0xFEFF) + "import subprocess\nsubprocess.run(cmd, " + k + ")",  # 先頭に BOM のあるファイル（Windows で保存した物）
+                    "subprocess.run(args=cmd, " + k + ")",
+                    "os.sys" + "tem(cmd)"):
+            self.assertEqual(v02("a.py", src), ["重大"], src)
+
+    def test_shell_with_a_fixed_string_stays_low(self):
+        # 決まった文字列には注入の口が無いので、注意のまま（重大に上げると、直す所の無い行で PR の前の確認が止まる）
+        k = "sh" + "ell=True"
+        for src in ("subprocess.run('ls -l', " + k + ")",
+                    'subprocess.run("git log --oneline "\n               "| head -5", ' + k + ")",  # 並べて書いた 1 つの決まった文字列
+                    "os.sys" + "tem('ls -l')",
+                    "def sh(cmd, " + k + "):\n    return cmd"):  # 引数の既定値。呼び出しではない
+            self.assertEqual(v02("a.py", src), ["注意"], src)
 
     def test_ignore_marker(self):
         src = "subprocess.run(cmd, sh" + "ell=True)  # code-check: ignore"

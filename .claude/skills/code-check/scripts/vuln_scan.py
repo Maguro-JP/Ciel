@@ -13,9 +13,11 @@ ruff があれば flake8-bandit の S の規則も使い（astral-sh/ruff、MIT�
 抑止: 行末に `code-check: ignore`、ファイルの先頭に `code-check: ignore-file`
 """
 
+import ast
 import json
 import re
 import sys
+import warnings
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -52,8 +54,57 @@ def sev_dom(lines, i, m):
     return "注意" if re.match(r"^[\"'`][^$`]*[\"'`]$", rhs) else "重大"
 
 
+_MEMO = {}  # 何を → (lines, 結果)。直前のファイルの分だけ持つ。検出のたびにファイル全体を読み直さないため
+
+
+def _memo(key, lines, make):
+    hit = _MEMO.get(key)
+    if hit is None or hit[0] is not lines:
+        hit = _MEMO[key] = (lines, make(lines))
+    return hit[1]
+
+
+def _py_shell_cmds(lines) -> dict:
+    """シェルを通す呼び出し（shell=True を渡す呼び出し、os.system、os.popen）の、コマンドの引数。{行（0 始まり）: [ast の節。無ければ None]}。
+    同じ行の記号だけで決めると、組み立てた変数を渡す形と、整形でコマンドが別の行にある形を見逃す。Bandit の B602・B605 と同じく、構文で最初の引数を見る。
+    構文として読めないファイルは空（同じ行の記号だけの判定に戻る。構文の誤りそのものは、crash_check と code_nudge が重大で出す）。"""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # 対象のファイルの SyntaxWarning を、検査の出力に混ぜない
+            tree = ast.parse("\n".join(lines).lstrip(chr(0xFEFF)))  # 先頭の BOM（Windows で保存したファイル）は、文字列のままだと構文の誤りになる
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return {}
+    out = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        f = node.func
+        rows = [k.value.lineno - 1 for k in node.keywords if k.arg == "shell" and isinstance(k.value, ast.Constant) and k.value.value is True]
+        if isinstance(f, ast.Attribute) and f.attr in ("system", "popen") and getattr(f.value, "id", "") == "os":
+            rows.append(f.end_lineno - 1)
+        cmd = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "args"), None)
+        for r in rows:
+            out.setdefault(r, []).append(cmd)
+    return out
+
+
+def _fixed(node) -> bool:
+    """決まった文字列か（リテラルと、リテラル同士の +）。"""
+    todo = [node]
+    while todo:
+        n = todo.pop()
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            todo += [n.left, n.right]
+        elif not (isinstance(n, ast.Constant) and isinstance(n.value, (str, bytes))):
+            return False
+    return True
+
+
 def sev_shell_py(lines, i, m):
-    return "重大" if re.search(DYN_PY, lines[i]) else "注意"
+    if re.search(DYN_PY, lines[i]):
+        return "重大"
+    cmds = _memo("py", lines, _py_shell_cmds).get(i, [])
+    return "重大" if any(c is not None and not _fixed(c) for c in cmds) else "注意"
 
 
 def sev_shell_js(lines, i, m):
