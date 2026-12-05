@@ -11,7 +11,7 @@ mark=""; for f in .claude/feedback-session .claude/quiet; do [ -f "$f" ] && { ma
 [ -n "$mark" ] || exit 0
 topic="$(head -1 "$mark" 2>/dev/null || true)"
 # 入力は標準入力で渡す。引数で渡すと、約 128KB を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
-printf '%s' "$input" | python3 /dev/fd/3 "$topic" 3<<'PY'
+read -r -d '' code <<'PY'
 import json, sys
 RAW = sys.stdin.read()
 try:
@@ -58,3 +58,4 @@ if bad or len(lines) > 3:
           file=sys.stderr)
     sys.exit(2)
 PY
+printf '%s' "$input" | python3 -c "$code" "$topic"

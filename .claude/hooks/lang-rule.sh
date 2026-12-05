@@ -5,7 +5,7 @@
 # 直前の返答が lang-check に止められた次のターンだけ出す。毎ターン同じ文を出すと、それ自体がトークンの無駄になる。
 input="$(cat)"
 # 入力は標準入力で渡す。引数で渡すと、約 128KB を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
-printf '%s' "$input" | python3 /dev/fd/3 3<<'PY'
+read -r -d '' code <<'PY'
 import json, os, sys
 RAW = sys.stdin.read()
 from pathlib import Path
@@ -33,3 +33,4 @@ if d.get("hook_event_name", "") == "UserPromptSubmit":
         pass
 print(RULE)
 PY
+printf '%s' "$input" | python3 -c "$code"

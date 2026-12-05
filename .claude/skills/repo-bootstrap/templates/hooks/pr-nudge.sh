@@ -4,7 +4,7 @@
 set -uo pipefail
 input="$(cat)"
 # 入力は標準入力で渡す。引数で渡すと、約 128KB を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
-printf '%s' "$input" | python3 /dev/fd/3 3<<'PY'
+read -r -d '' code <<'PY'
 import json, re, sys
 RAW = sys.stdin.read()
 try:
@@ -21,3 +21,4 @@ msg = ("PR を作った、または push した。solo-pr-flow の判定に入�
        "止まるなら条件名を挙げる。PR を作ったら同じターンで subscribe_pr_activity で購読し、Actions の完了の通知が来るまでマージしない（actions-watch）。")
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": msg}}, ensure_ascii=False))
 PY
+printf '%s' "$input" | python3 -c "$code"

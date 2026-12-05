@@ -5,7 +5,7 @@
 set -uo pipefail
 input="$(cat)"
 # 入力は標準入力で渡す。引数で渡すと、約 128KB を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
-printf '%s' "$input" | python3 /dev/fd/3 3<<'PY'
+read -r -d '' code <<'PY'
 import json, re, sys
 RAW = sys.stdin.read()
 try:
@@ -49,3 +49,4 @@ if hits:
     print("直前の応答に韓国語が混ざっています: " + " ".join(hits[:5]) + "\n混ざった行だけを日本語で書き直す。前の行を出し直さない。", file=sys.stderr)
     sys.exit(2)
 PY
+printf '%s' "$input" | python3 -c "$code"
