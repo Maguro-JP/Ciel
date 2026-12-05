@@ -46,6 +46,11 @@ class Table(unittest.TestCase):
         self.assertEqual(find("PR をマージし、リポジトリのディレクトリを整理整頓しました。後片付けも済みです。ユーザーの指示です。"), [])
         self.assertEqual(find("secret-leak-check と content-audit と update_pull_request を呼びます。"), [])
 
+    def test_function_name_spawn_is_not_a_variant_but_spawn_suru_is(self):
+        # 配列で渡す関数の名前（spawn）は文章の語ではない。「spawn する」という言い方だけを拾う
+        self.assertEqual(find("配列で渡す（shell=False、execFile、spawn）。"), [])
+        self.assertEqual([u for _, _, u in find("セッションを spawn する。")], ["セッションをたてる"])
+
     def test_code_quotes_urls_paths_are_skipped(self):
         text = "`repo` と「プルリク」と https://example.com/repo と docs/USAGE.md と <owner>/<repo> は見ない。\n```\nRoutine\n```\n"
         self.assertEqual(find(text), [])
