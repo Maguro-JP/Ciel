@@ -91,6 +91,16 @@ class Gate(unittest.TestCase):
             with self.subTest(shape=name, stop_hook_active=False):
                 self.assertEqual(self.stop([user("検索を直して"), say("了解です。")], write=write, stop_hook_active=False)[0], 2)
 
+    def test_large_input_is_still_checked(self):
+        # 入力の全体を引数で渡すと、約 128KB を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
+        self.mark()
+        pad = "あ" * 45000  # UTF-8 で約 135KB
+        path = self.dir / "t.jsonl"
+        path.write_text(json.dumps(user("直して"), ensure_ascii=False) + "\n" + json.dumps(say("了解です。"), ensure_ascii=False) + "\n", encoding="utf-8")
+        code, err = self.feed(json.dumps({"transcript_path": str(path), "last_assistant_message": pad}))
+        self.assertEqual(code, 2)
+        self.assertIn("例: 了解です", err)
+
     def test_input_that_is_not_a_json_object_passes_silently(self):
         # 読めない入力では、止めず（2 を返さず）、Traceback も出さずに 0 で終わる。見分けを JSON の読み取りの側に移しても変えない
         self.mark()

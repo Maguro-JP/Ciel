@@ -50,7 +50,11 @@ class LangCheck(unittest.TestCase):
     def stop(self, lines, write=WRITINGS["空白無し"], **extra):
         path = self.dir / "t.jsonl"
         path.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in lines) + "\n", encoding="utf-8")
-        return self.feed(write(dict({"transcript_path": str(path)}, **extra)))
+        pad = extra.pop("pad", None)
+        event = dict({"transcript_path": str(path)}, **extra)
+        if pad is not None:
+            event["last_assistant_message"] = pad  # 入力を大きくするだけの欄。フックは読まない
+        return self.feed(write(event))
 
     def test_stops_when_the_last_reply_has_hangul_and_names_it(self):
         code, err = self.stop([user("直して"), say(f"★ 直しました。{HANGUL} です。")])
@@ -76,6 +80,28 @@ class LangCheck(unittest.TestCase):
             with self.subTest(shape=name, stop_hook_active=False):
                 code, _ = self.stop([user("直して"), say(f"★ {HANGUL}")], write=write, stop_hook_active=False)
                 self.assertEqual(code, 2)
+
+    def test_large_input_is_still_checked(self):
+        # 入力の全体を引数で渡すと、1 つの引数の上限（約 128KB）を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
+        pad = "あ" * 45000  # UTF-8 で約 135KB
+        code, err = self.stop([user("直して"), say(f"★ {HANGUL}")], pad=pad)
+        self.assertEqual(code, 2)
+        self.assertIn(HANGUL, err)
+        self.assertEqual(self.stop([user("直して"), say("★ 日本語です。")], pad=pad), (0, ""))
+        # 再入のときは、大きい入力でも止めずに 0 で終わる
+        self.assertEqual(self.stop([user("直して"), say(f"★ {HANGUL}")], pad=pad, stop_hook_active=True), (0, ""))
+
+    def test_other_hooks_run_with_large_input(self):
+        # 同じ渡し方をしていた lang-rule、pr-nudge、skill-nudge も、大きい入力で 126 にならない
+        raw = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "PR " + "あ" * 45000,
+                          "tool_name": "Bash", "tool_input": {"command": "git push"}}, ensure_ascii=False)
+        for name in ("lang-rule", "pr-nudge", "skill-nudge"):
+            with self.subTest(hook=name):
+                r = subprocess.run(["bash", str(HOOK.with_name(name + ".sh"))], input=raw, capture_output=True, text=True,
+                                   env=dict(os.environ, LANG_RULE_STATE=str(self.state)), timeout=30)
+                self.assertEqual((r.returncode, r.stderr), (0, ""))
+        r = subprocess.run(["bash", str(HOOK.with_name("skill-nudge.sh"))], input=raw, capture_output=True, text=True, timeout=30)
+        self.assertIn("solo-pr-flow", r.stdout)  # 大きい入力でも、入力の語に合う行を出す
 
     def test_input_that_is_not_a_json_object_passes_silently(self):
         # 読めない入力では、止めず（2 を返さず）、Traceback も出さずに 0 で終わる。見分けを JSON の読み取りの側に移しても変えない

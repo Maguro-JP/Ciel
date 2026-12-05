@@ -3,10 +3,12 @@
 # PostToolUse の stdout は Claude に見えないので、additionalContext で返す。
 set -uo pipefail
 input="$(cat)"
-python3 - "$input" <<'PY'
+# 入力は標準入力で渡す。引数で渡すと、約 128KB を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
+printf '%s' "$input" | python3 /dev/fd/3 3<<'PY'
 import json, re, sys
+RAW = sys.stdin.read()
 try:
-    d = json.loads(sys.argv[1])
+    d = json.loads(RAW)
 except Exception:
     sys.exit(0)
 tool = d.get("tool_name", "")

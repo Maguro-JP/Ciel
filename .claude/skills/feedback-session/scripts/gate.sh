@@ -10,17 +10,19 @@ input="$(cat)"
 mark=""; for f in .claude/feedback-session .claude/quiet; do [ -f "$f" ] && { mark="$f"; break; }; done
 [ -n "$mark" ] || exit 0
 topic="$(head -1 "$mark" 2>/dev/null || true)"
-python3 - "$input" "$topic" <<'PY'
+# 入力は標準入力で渡す。引数で渡すと、約 128KB を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
+printf '%s' "$input" | python3 /dev/fd/3 "$topic" 3<<'PY'
 import json, sys
+RAW = sys.stdin.read()
 try:
-    d = json.loads(sys.argv[1]); path = d.get("transcript_path")
+    d = json.loads(RAW); path = d.get("transcript_path")
 except Exception:
     sys.exit(0)
 # 自分が止めた直後の再実行では見ない（差し戻しの返答を、また止めない）。
 # 入力の文字の並びではなく、JSON として読んだ値で見分ける。JSON は区切りの前後に空白や改行を入れてよいので、並びは 1 つに決まらない
 if d.get("stop_hook_active"):
     sys.exit(0)
-topic = sys.argv[2] or "<トピック>"
+topic = sys.argv[1] or "<トピック>"
 if not path:
     sys.exit(0)
 texts = []  # この返答（最後のユーザーの発言のあと）に書いた文

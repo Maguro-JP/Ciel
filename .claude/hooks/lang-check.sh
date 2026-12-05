@@ -4,10 +4,12 @@
 # 漢字は日本語と中国語で重なるので、確実に判定できるハングルだけを見る。
 set -uo pipefail
 input="$(cat)"
-python3 - "$input" <<'PY'
+# 入力は標準入力で渡す。引数で渡すと、約 128KB を超えた入力で python3 が起動できず、126 で終わって検査が黙って外れる（B-029）
+printf '%s' "$input" | python3 /dev/fd/3 3<<'PY'
 import json, re, sys
+RAW = sys.stdin.read()
 try:
-    d = json.loads(sys.argv[1]); path = d.get("transcript_path")
+    d = json.loads(RAW); path = d.get("transcript_path")
 except Exception:
     sys.exit(0)
 # 自分が止めた直後の再実行では見ない（差し戻しの返答を、また止めない）。
