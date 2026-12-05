@@ -116,7 +116,7 @@
 
 | 英語 | 直訳 | 言い直し |
 |---|---|---|
-| This skill enables parallel development by splitting sessions per topic. | このスキルはトピックごとにセッションを分けることによって並列開発を可能にします。 | トピックごとにセッションを分けるので、並列で開発できます。 |
+| This skill enables parallel development by splitting sessions per topic. | このスキルはトピックごとにセッションを分けることによって並列開発を可能にします。 | トピックごとにセッションを分けるので、並列で開発できます。 | <!-- user-terms: ignore -->
 | Make sure to run the tests before pushing. | push する前にテストを実行することを確認してください。 | push する前に、テストを走らせてください。 |
 | It is recommended that you rotate the key first. | 最初に鍵をローテートすることが推奨されます。 | 先に鍵をローテートしてください。 |
 | The check failed because the file was not found. | ファイルが見つからなかったため、チェックは失敗しました。 | ファイルがなかったので、チェックが落ちました。 |

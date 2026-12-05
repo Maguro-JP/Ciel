@@ -30,7 +30,7 @@
 ## テンプレートリポジトリ
 
 1. `.claude/skills/` と `.claude/policy/` を入れたリポジトリを作る
-2. GitHub の設定で Template repository を有効にする
+2. GitHub の設定で Template repository を有効にする <!-- user-terms: ignore -->
 3. 以後、新規はそのテンプレートから作る
 
 中身は最小でよい。

@@ -60,6 +60,15 @@ class Table(unittest.TestCase):
         self.assertEqual([u for _, _, u in find("secrets をリポジトリに入れない。")], ["機密情報"])
         self.assertEqual([u for _, _, u in find("コードの audit を行う。")], ["精査"])
 
+    def test_github_feature_name_secrets_and_ignore_marker(self):
+        # GitHub の機能の名前としての secrets は名前として除く
+        self.assertEqual(find("Actions のログでは secrets はマスクされる。リポジトリの secrets に入れる。"), [])
+        # 製品名の行は、無視の印を付けた行だけ見ない。普通の文の token は拾える
+        self.assertEqual(find("| GitHub token | `ghp_` | high | <!-- user-terms: ignore -->"), [])
+        self.assertEqual([u for _, _, u in find("token を使って呼ぶ。")], ["トークン"])
+        # バッククォートの中は見ない
+        self.assertEqual(find("`settings.json` の `hooks` と `secrets` と `token`。"), [])
+
     def test_code_quotes_urls_paths_are_skipped(self):
         text = "`repo` と「プルリク」と https://example.com/repo と docs/USAGE.md と <owner>/<repo> は見ない。\n```\nRoutine\n```\n"
         self.assertEqual(find(text), [])

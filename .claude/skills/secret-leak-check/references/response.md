@@ -12,11 +12,11 @@ GitHub のイベント API、検索エンジンのキャッシュ、スクレイ
 |---|---|
 | Anthropic API key | Console → API keys → 該当キーを削除 → 新規発行 |
 | OpenAI API key | Dashboard → API keys → Revoke |
-| GitHub PAT | Settings → Developer settings → Tokens → Delete |
-| GitHub App / OAuth | App 設定 → client secret を再生成 |
+| GitHub PAT | Settings → Developer settings → Tokens → Delete | <!-- user-terms: ignore -->
+| GitHub App / OAuth | App 設定 → client secret を再生成 | <!-- user-terms: ignore -->
 | AWS アクセスキー | IAM → 該当ユーザー → キーを無効化 → 削除 → 新規作成 |
 | GCP サービスアカウント鍵 | IAM → サービスアカウント → 鍵を削除 |
-| Slack token | App 管理画面 → Revoke |
+| Slack token | App 管理画面 → Revoke | <!-- user-terms: ignore -->
 | Stripe | Dashboard → API keys → Roll key |
 | DB のパスワード | DB 側で変更し、接続先すべてを更新 |
 | SSH 秘密鍵 | 公開鍵を各サーバから削除 → 鍵ペアを作り直す |
@@ -87,7 +87,7 @@ git push --force origin --tags
 ## 4. 再発を防ぐ
 
 1. `.gitignore` に `.env` 等を追加（すでにあるか確認）
-2. 値は環境変数か secret manager に移す
+2. 値は環境変数か secret manager に移す <!-- user-terms: ignore -->
 3. CI にスキャンを入れる
 
 ```yaml
