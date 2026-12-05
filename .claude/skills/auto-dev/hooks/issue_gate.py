@@ -121,11 +121,11 @@ def main() -> int:
     state = issues.load_state(repo)
     read_part = state.get("read") if isinstance(state.get("read"), dict) else {}
     failed_part = state.get("failed") if isinstance(state.get("failed"), dict) else {}
-    age = issues.hours_since(read_part.get("at"))
-    if age is not None and age <= limit_hours():
+    since_read = issues.hours_since(read_part.get("at"))
+    if since_read is not None and since_read <= limit_hours():
         return 0
-    failed_age = issues.hours_since(failed_part.get("at"))
-    if failed_age is not None and failed_age <= FAILED_HOURS:
+    since_failed = issues.hours_since(failed_part.get("at"))
+    if since_failed is not None and since_failed <= FAILED_HOURS:
         return 0
     try:
         st = agent_gate.scan(path)
@@ -142,7 +142,7 @@ def main() -> int:
     said = "\n".join(st["said"]) + "\n" + (last if isinstance(last, str) else "")
     if agent_gate.STOPPED.search(said) or ESCAPE.search(said):
         return 0
-    when = "読んだ記録が無い" if age is None else f"最後に読んだのは {int(age)} 時間前"
+    when = "読んだ記録が無い" if since_read is None else f"最後に読んだのは {int(since_read)} 時間前"
     print(f"long-dev・auto-dev のサイクルなのに、open の Issue を読んでいない（{when}）。issues.py list を流し、バグは帳簿に写して（issues.py ledger --apply）、"
           "読み終えたら issues.py mark。読めないときは「❌ Issue: 読めない（理由）」を 1 行足す（auto-dev）", file=sys.stderr)
     return 2

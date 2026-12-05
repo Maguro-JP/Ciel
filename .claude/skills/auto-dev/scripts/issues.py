@@ -58,7 +58,8 @@ EXIT_FAILED = 3
 # フック（issue_gate.py）が、会話の記録の中のこの行で「読もうとして読めなかった」を見分ける。文を変えるときは、フックと一緒に直す
 FAILED_LINE = "Issue を読めなかった"
 
-REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+# owner/repo の形。API のパスに入れるので、. と .. だけの名前（上の階層を指す形）は通さない
+REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/(?!\.{1,2}$)[A-Za-z0-9_.-]+$")
 ORIGIN = re.compile(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$")
 # 入れ物: ツールが毎日書き足す Issue。タイトルが「（自動）」で終わる
 CONTAINER = re.compile(r"[（(]\s*自動\s*[）)]\s*$")
@@ -291,8 +292,8 @@ def load_bugs():
         spec = importlib.util.spec_from_file_location("bugs", BUGS)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-    except Exception:  # noqa: BLE001 読めない bugs.py では、帳簿を見ていないと出す（黙って「無し」にしない）
-        return None
+    except (ImportError, SyntaxError, OSError, AttributeError):
+        return None  # 読めない bugs.py。呼んだ側が、帳簿を見ていないと 1 行出す（黙って「無し」にしない）
     return mod
 
 
@@ -359,9 +360,9 @@ def stale_prs(prs: list) -> list:
     """7 日より古い、ほかの人やボットが出した open の PR。持ち主の PR は、PR の流れ（solo-pr-flow）が見るので出さない。"""
     out = []
     for p in sorted(prs, key=lambda p: p["number"]):
-        age = hours_since(p.get("created_at"))
+        hours = hours_since(p.get("created_at"))
         who = author_of(p)
-        if who != "持ち主" and age is not None and age > PR_DAYS * 24:
+        if who != "持ち主" and hours is not None and hours > PR_DAYS * 24:
             out.append({"number": p["number"], "title": str(p.get("title") or "").strip(), "created_at": p.get("created_at") or "",
                         "author": who, "draft": bool(p.get("draft"))})
     return out
@@ -467,7 +468,8 @@ def cmd_show(a, root: Path, repo: str) -> int:
     prev = _part(load_state(repo), "read")
     # 前に読んだ物は、list を流した時刻（seen_at）までの物。mark の時刻で切ると、その間に付いたコメントを読まずに飛ばす
     known = isinstance(prev.get("issues"), dict) and str(a.number) in prev["issues"]
-    since = str(prev.get("seen_at") or prev.get("at") or "") if a.new and known else ""
+    last = parse_time(prev.get("seen_at") or prev.get("at")) if a.new and known else None
+    since = iso(last) if last else ""  # 記録の文字列をそのまま API のパスに入れない。時刻として読めた物だけを、決まった形で渡す
     comments, more = fetch_pages(f"repos/{repo}/issues/{a.number}/comments" + (f"?since={since}" if since else ""))
     bugs = load_bugs()
     row = build_rows([it], ledger_refs(root, bugs), prev, bugs is not None)[0]
@@ -525,12 +527,12 @@ def cmd_ledger(a, root: Path, repo: str) -> int:
 def cmd_mark(a, root: Path, repo: str) -> int:
     state = load_state(repo)
     seen = _part(state, "seen")
-    age = hours_since(seen.get("at"))
-    if not isinstance(seen.get("issues"), dict) or age is None:
+    hours = hours_since(seen.get("at"))
+    if not isinstance(seen.get("issues"), dict) or hours is None:
         print(f"先に issues.py list を流す（見た物の記録が無いので、読んだ記録にできない。置き場は {state_file(repo).parent}）")
         return 1
-    if age > SEEN_HOURS:
-        print(f"list が古い（{int(age)} 時間前）。issues.py list を流し直してから mark する")
+    if hours > SEEN_HOURS:
+        print(f"list が古い（{int(hours)} 時間前）。issues.py list を流し直してから mark する")
         return 1
     if not mark_read(repo, state):
         raise Unreadable(f"読んだ記録を書けない（{state_file(repo).parent}）")

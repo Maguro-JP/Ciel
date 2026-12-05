@@ -272,6 +272,11 @@ class Unreadable(Base):
         code, out, err = self.run_issues("list", repo=())  # origin の無い場所で、--repo も無い
         self.assert_failed(code, out, err)
         self.assertIn("リポジトリが分からない", err)
+        # API のパスに入れる名前に、上の階層を指す形や区切りを通さない
+        for bad in ("../..", "o/..", "o/r/../x", "o/r?state=all"):
+            code, out, err = self.run_issues("list", repo=("--repo", bad))
+            self.assert_failed(code, out, err)
+            self.assertIn("owner/repo ではない", err)
 
 
 if __name__ == "__main__":

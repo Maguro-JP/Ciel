@@ -147,8 +147,8 @@ class Gate(unittest.TestCase):
                      '{{"stop_hook_active":true,"transcript_path":{p}}}'):
             self.assertEqual(self.gate(rows, payload=lambda t, text=text: text.format(p=json.dumps(t)))[0], 0, text)
         # 値が false なら、別の欄に同じ語があっても差し戻す
-        tricky = lambda t: json.dumps({"transcript_path": t, "stop_hook_active": False, "note": '"stop_hook_active":true'})  # noqa: E731
-        self.assertEqual(self.gate(rows, payload=tricky)[0], 2)
+        self.assertEqual(self.gate(rows, payload=lambda t: json.dumps(
+            {"transcript_path": t, "stop_hook_active": False, "note": '"stop_hook_active":true'}))[0], 2)
         self.assertEqual(self.gate(rows, payload=lambda t: "JSON ではない")[0], 0)
 
 
