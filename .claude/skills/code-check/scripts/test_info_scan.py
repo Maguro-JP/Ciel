@@ -126,8 +126,24 @@ class Hook(unittest.TestCase):
         self.assertEqual(d["hookSpecificOutput"]["hookEventName"], "PostToolUse")
         return d["hookSpecificOutput"]["additionalContext"]
 
-    def test_hook_flags_shell_and_syntax(self):
+    def tree(self) -> Path:
+        """git の作業の木（出す物の置き場）。フックは、どのリポジトリにも入っていないファイルを見ない。"""
         d = Path(tempfile.mkdtemp())
+        subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+        return d
+
+    def test_hook_silent_outside_any_repository(self):
+        # 一時の置き場のスクリプトは出す物ではない。重大の形があっても黙る（B-053）
+        d = Path(tempfile.mkdtemp())
+        bad = d / "b.py"
+        bad.write_text("import subprocess\nsubprocess.run(f'ls {d}', sh" + "ell=True)\n", encoding="utf-8")
+        self.assertEqual(self.run_hook(bad), "")
+        in_tree = self.tree() / "b.py"
+        in_tree.write_text(bad.read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertIn("重大", self.run_hook(in_tree))
+
+    def test_hook_flags_shell_and_syntax(self):
+        d = self.tree()
         bad = d / "b.py"
         bad.write_text("import subprocess\nsubprocess.run(f'ls {d}', sh" + "ell=True)\n", encoding="utf-8")
         out = self.run_hook(bad)
@@ -140,7 +156,7 @@ class Hook(unittest.TestCase):
 
     def test_hook_flags_a_variable_passed_to_the_shell_without_ruff(self):
         # ruff の無い環境（配った先）では、正規表現の補いで見る。変数を渡す shell=True が注意で止まり、フックが黙っていた（B-027）
-        d = Path(tempfile.mkdtemp())
+        d = self.tree()
         bad = d / "b.py"
         bad.write_text("import subprocess\n\n\ndef run(cmd):\n    return subprocess.run(cmd, sh" + "ell=True)\n", encoding="utf-8")
         # PATH を空の場所にして ruff を見つけさせない。HOME も変える（tools.py が ~/.local/bin を PATH に足すため）
@@ -149,7 +165,7 @@ class Hook(unittest.TestCase):
         self.assertIn("重大", out)
 
     def test_hook_silent_on_clean(self):
-        d = Path(tempfile.mkdtemp())
+        d = self.tree()
         ok = d / "ok.py"
         ok.write_text("import subprocess\nsubprocess.run(['ls', '-l'])\n", encoding="utf-8")
         self.assertEqual(self.run_hook(ok), "")
