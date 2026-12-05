@@ -100,6 +100,23 @@ class Patterns(unittest.TestCase):
             self.assertEqual(v02("a.js", head + call), ["注意"], call)
         self.assertEqual(v02("a.js", "const m = re.exec(line)\ndb.exec(sql)"), ["注意", "注意"])  # child_process の無いファイル
 
+    def test_js_exec_shapes_the_first_pattern_missed(self):
+        # 引用符で始まる引数（文字列と変数をつないだ形）、複数行の呼び出し、const { exec } = cp の 2 段の取り出し、複数行の import は、重大にする
+        cp = "const cp = require('child_process')\n"
+        for src in ("const { exec } = require('child_process')\nexec('rm -rf ' + p)",
+                    "const { exec } = require('child_process')\nexec(\"rm -rf \" + p, cb)",
+                    "const { exec } = require('child_process')\nexec(\n  cmd\n)",
+                    "const { exec } = require('child_process')\nexec(\n  'rm -rf ' + p\n)",
+                    cp + "const { exec } = cp\nexec(cmd)",
+                    "import {\n  exec,\n  spawn,\n} from 'child_process'\nexec(cmd)",
+                    "const {\n  exec,\n} = require('child_process')\nexec(cmd)"):
+            self.assertEqual(v02("a.js", src), ["重大"], src)
+        # 決まった文字列と、child_process と分からない exec は、注意のまま
+        for src in ("const { exec } = require('child_process')\nexec('ls -l')",
+                    "const { exec } = require('child_process')\nexec('a' + 'b')",
+                    "db.exec('SELECT ' + x)"):
+            self.assertEqual(v02("a.js", src), ["注意"], src)
+
     def test_ignore_marker(self):
         src = "subprocess.run(cmd, sh" + "ell=True)  # code-check: ignore"
         self.assertEqual(vuln_scan.scan_text("a.py", src), [])

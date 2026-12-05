@@ -109,27 +109,60 @@ def sev_shell_py(lines, i, m):
 
 
 def _js_cp_names(lines) -> set:
-    """child_process を読み込む行にある名前（const { exec } = require('child_process') の exec、import * as cp from … の cp）。
-    長い行（1 行にまとめた配布物）は見ない。行の全部の名前が入り、見分けにならないため。"""
-    return {w for l in lines if len(l) <= 300 and re.search(CP_JS, l) for w in re.findall(r"[A-Za-z_$][\w$]*", l)} - {"this"}
+    """child_process を読み込む文にある名前（const { exec } = require('child_process') の exec、import * as cp from … の cp）。
+    長い行（1 行にまとめた配布物）は見ない。行の全部の名前が入り、見分けにならないため。
+    読み込む行だけでなく、複数行に分けた import と取り出し、const { exec } = cp の 2 段の取り出しも拾う。"""
+    names = {w for l in lines if len(l) <= 300 and re.search(CP_JS, l) for w in re.findall(r"[A-Za-z_$][\w$]*", l)}
+    text = "\n".join(l if len(l) <= 300 else "" for l in lines)
+    for m in re.finditer(r"\b(?:import|const|let|var)\b[^;'\"`()]{0,300}?(?:\bfrom\b|=)\s*(?:await\s+)?(?:(?:require|import)\s*\(\s*)?" + CP_JS, text):
+        names.update(re.findall(r"[A-Za-z_$][\w$]*", m.group(0)))
+    for _ in range(2):  # const { exec } = cp。別名の別名まで
+        for m in re.finditer(r"\b(?:const|let|var)\s*\{([^}]{0,300})\}\s*=\s*([\w$]+)\s*;?", text):
+            if m.group(2) in names:
+                names.update(re.findall(r"[A-Za-z_$][\w$]*", m.group(1)))
+    return names - {"this"}
+
+
+def _js_call_args(lines, i, start) -> str:
+    """exec( の ( の後ろから、対応する ) までの引数。複数行に分けた呼び出しを読むため、括弧の釣り合いで最大 10 行を見る。"""
+    depth, out = 1, []
+    for j in range(i, min(i + 10, len(lines))):
+        text = lines[j][start:start + 400] if j == i else lines[j][:400]
+        for ch in text:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return "".join(out)
+            out.append(ch)
+        out.append("\n")
+    return "".join(out)
 
 
 def sev_shell_js(lines, i, m):
     line = lines[i]
+    before = line[max(0, m.start() - 200):m.start()]  # 呼び出しの前だけ（1 行が何 MB もある配布物で遅くしない）
+    args = _js_call_args(lines, i, m.end()).lstrip()  # 引数は次の行以降に続くことがある
+    arg = args[:200]
+
+    def known():
+        # RegExp や DB の exec と名前が同じなので、child_process の物と分かるときだけ重大にする
+        # （cp.exec の cp や素の exec が、child_process を読み込む文にある。require('child_process').exec と続けて書いている）
+        if re.search(r"\.\s*$", before):
+            owner = re.search(r"(?:([\w$]+)|(" + CP_JS + r"\s*\)))\s*\.\s*$", before)
+            return bool(owner) and (bool(owner.group(2)) or owner.group(1) in _memo("js", lines, _js_cp_names))
+        return m.group(1) in _memo("js", lines, _js_cp_names)
+
+    if arg[:1] in ("'", '"'):
+        # 引用符で始まる引数は、文字列と変数をつないだ形（'rm -rf ' + p）だけを重大にする。決まった文字列は注意のまま
+        return "重大" if re.search(DYN_JS, arg) and known() else "注意"
     if re.search(DYN_JS, line):
         return "重大"
-    before, arg = line[max(0, m.start() - 200):m.start()], line[m.end():m.end() + 200]  # 呼び出しの前後だけ（1 行が何 MB もある配布物で遅くしない）
     # 変数や式を渡す形だけを見る。決まった文字列（`...`）、引数なし、宣言（function exec(cmd)、exec(sql: string)）、別の名前（$exec、#exec）は注意のまま
     if not re.match(r"[A-Za-z_$]", arg) or re.match(r"[\w$]+\s*\??\s*:", arg) or re.search(r"(\bfunction\b[\s*]*|[$#])$", before):
         return "注意"
-    # RegExp や DB の exec と名前が同じなので、child_process の物と分かるときだけ重大にする
-    # （cp.exec の cp や素の exec が、child_process を読み込む行にある。require('child_process').exec と続けて書いている）
-    if re.search(r"\.\s*$", before):
-        owner = re.search(r"(?:([\w$]+)|(" + CP_JS + r"\s*\)))\s*\.\s*$", before)
-        known = bool(owner) and (bool(owner.group(2)) or owner.group(1) in _memo("js", lines, _js_cp_names))
-    else:
-        known = m.group(1) in _memo("js", lines, _js_cp_names)
-    return "重大" if known else "注意"
+    return "重大" if known() else "注意"
 
 
 def sev_assert(lines, i, m):
@@ -161,7 +194,7 @@ PATTERNS = [
     ("V01", JS, r"\b(eval" + NONLIT + r"|new\s+Function\s*\()", "重大", "eval/new Function（任意のコードの実行。OWASP A03）", "JSON.parse か、許す値の表に置き換える"),
     ("V02", PY, r"shell\s*=\s*True", sev_shell_py, "shell=True（コマンドの注入。B602）", "引数を配列で渡し shell=False にする。組み立てるなら shlex.quote"),
     ("V02", PY, r"\bos\.(system|popen)\(", sev_shell_py, "os.system/os.popen に組み立てた文字列を渡している（コマンドの注入。B605）", "subprocess.run に配列で渡す"),
-    ("V02", JS, r"\b(exec|execSync)\s*\(\s*(?![\"'])", sev_shell_js, "child_process.exec に組み立てた文字列を渡している（コマンドの注入。OWASP A03）", "execFile か spawn に配列で渡す"),
+    ("V02", JS, r"\b(exec|execSync)\s*\(\s*", sev_shell_js, "child_process.exec に組み立てた文字列を渡している（コマンドの注入。OWASP A03）", "execFile か spawn に配列で渡す"),
     ("V03", PY, r"\b(pickle|cPickle|dill|shelve)\.(load|loads)\(|\bmarshal\.loads?\(", "重大", "pickle/marshal の読み込み（細工したデータでコードが動く。B301/B302）", "json か、署名を検証した上で読む"),
     ("V04", PY, r"\byaml\.load\(", sev_yaml_load, "yaml.load に Loader の指定が無い（任意のオブジェクトの生成。B506）", "yaml.safe_load にする"),
     ("V05", ALL, r"verify\s*=\s*False|_create_unverified_context|CERT_NONE|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*[\"']?0|rejectUnauthorized\s*:\s*false|\bcurl\b[^\n]*(\s-k\b|--insecure)|\bwget\b[^\n]*--no-check-certificate|check_hostname\s*=\s*False", "重大", "TLS の検証を切っている（中間者に読まれる。B501）", "検証を戻し、自前の CA なら verify に CA の束を渡す"),
