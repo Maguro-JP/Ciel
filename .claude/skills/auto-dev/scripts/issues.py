@@ -6,17 +6,17 @@
 読む手順を 1 つのコマンドにし、読んだ記録を残す。記録があるので、読んでいないサイクルを Stop フック（hooks/issue_gate.py）が差し戻せる。
 
 使い方:
-  issues.py list [--all] [--json]          open の Issue（PR は除く）を 1 件 1 行で出す。既定は手の要る物だけ、--all で全部
+  issues.py list [--all] [--json]          open の Issue（PR は除く）を 1 件 1 行で出す。デフォルトは手の要る物だけ、--all で全部
   issues.py show <番号> [--new] [--full]   本文とコメントを読む形で出す。--new は前に読んだあとのコメントだけ、--full は切らない
   issues.py ledger [--apply]               種類がバグで帳簿に無い Issue を、bug-first の bugs.py --add で帳簿に写す（--apply が無ければ出すだけ）
   issues.py mark                           直前の list で見た物を、読んだ記録にする
-  どれも --root DIR（リポジトリの根。既定は git の根）と --repo owner/repo（既定は origin の URL から）を付けられる
+  どれも --root DIR（リポジトリの根。デフォルトは git の根）と --repo owner/repo（デフォルトは origin の URL から）を付けられる
 
-種類は機械で決める。入れ物（題が「（自動）」で終わる。本文とコメントに項目が並ぶ）、バグ（ラベル、題の印と語、本文の見出し、帳簿の節）、そのほか（依頼・アイデア）。
+種類は機械で決める。入れ物（タイトルが「（自動）」で終わる。本文とコメントに項目が並ぶ）、バグ（ラベル、タイトルのマークと語、本文の見出し、帳簿の節）、そのほか（依頼・アイデア）。
 帳簿は、docs/reports/bugs.md の節の「知った所」にある `Issue #N`（入れ物の項目は `Issue #N の <番号>`）で突き合わせる。
 手の要る物は、帳簿に無いバグ（写す）、一度も読んでいない物（読む）、前に読んだあとにコメントが増えた物・変わった物。
 入れ物の中の項目は文章なので、機械では割らない。読んだ側が、1 項目ずつ bugs.py --add で足す。
-7 日より古い、ほかの人や道具が出した open の PR は、2 つ目の短い表で出す（出すだけ。マージはしない）。
+7 日より古い、ほかの人やボットが出した open の PR は、2 つ目の短い表で出す（出すだけ。マージはしない）。
 
 終了コード: 0 は手の要る物なし、1 は手の要る物あり、3 はできなかった（gh が無い、API の失敗、リポジトリが分からない、記録を書けない）。
 できなかったときは理由を 1 行出し、件数の行は出さない（読めなかったことを、0 件に見せない）。
@@ -24,11 +24,11 @@
 外へは `gh api` の読み出し（GET）だけを行う。Issue にコメントしない・閉じない・作らない。標準ライブラリだけで動く。
 GraphQL が拒まれる環境があるので、`gh issue list` などは使わない（REST の `gh api` だけ）。
 
-読んだ記録は、追跡されない場所に置く（既定は ~/.claude/state/auto-dev/issues/<owner>__<repo>.json。環境変数 AUTO_DEV_STATE で置き場を変えられる）。
+読んだ記録は、追跡されない場所に置く（デフォルトは ~/.claude/state/auto-dev/issues/<owner>__<repo>.json。環境変数 AUTO_DEV_STATE で置き場を変えられる）。
 list と ledger が見た物（seen）を書き、mark がそれを読んだ記録（read）に写す。mark は API を読み直さないので、
 list のあとに付いたコメントを、読んでいないのに読んだことにしない。
 
-値のうち、切る長さ（題は幅 80、本文 4000 文字、コメント 2000 文字）、ページの上限（10）、mark が写せる list の古さ（24 時間）は私の推測。
+値のうち、切る長さ（タイトルは幅 80、本文 4000 文字、コメント 2000 文字）、ページの上限（10）、mark が写せる list の古さ（24 時間）は私の推測。
 """
 
 import argparse
@@ -59,12 +59,12 @@ FAILED_LINE = "Issue を読めなかった"
 
 REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ORIGIN = re.compile(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$")
-# 入れ物: 道具が毎日書き足す Issue。題が「（自動）」で終わる
+# 入れ物: ツールが毎日書き足す Issue。タイトルが「（自動）」で終わる
 CONTAINER = re.compile(r"[（(]\s*自動\s*[）)]\s*$")
 LABEL_BUG = re.compile(r"bug|バグ|不具合|defect|crash|regression", re.I)
-# 題の印。[TRACKER] は、古い報告の題に [P0] などと並んで付いていた印（私の推測で、バグの側に数える。見落とすより、数え過ぎる方が安全）
+# タイトルのマーク。[TRACKER] は、古い報告のタイトルに [P0] などと並んで付いていたマーク（私の推測で、バグの側に数える。見落とすより、数え過ぎる方が安全）
 TITLE_TAG = re.compile(r"[\[【［]\s*(?:BUG|バグ|不具合|P[0-3]|TRACKER|CRASH|REGRESSION)\s*[\]】］]", re.I)
-# 題の語。名詞だけ（「バグ探しを足す」）は依頼の題にも出るので、起きた形で当てる。当たらない報告は「そのほか」で出て、読んだ側が帳簿に足す
+# タイトルの語。名詞だけ（「バグ探しを足す」）は依頼のタイトルにも出るので、起きた形で当てる。当たらない報告は「そのほか」で出て、読んだ側が帳簿に足す
 TITLE_WORD = re.compile(
     r"クラッシュ|異常終了|強制終了|フリーズ|固ま[るっり]|落ち(?:る|た|て|ます)|起動(?:しな|できな|せず)|動か(?:ない|なく)|動きません|反応(?:しな|がな)"
     r"|壊れ(?:る|た|て)|破損|消え(?:る|た|てい|てし)|失われ|漏洩|漏れ(?:る|た|て)|脆弱性|文字化け|エラー(?:が|を|に|で)(?:出|起き|発生|な[るっ]|落ち|止ま)"
@@ -255,7 +255,7 @@ def kind_of(item: dict) -> tuple:
     """(種類, 根拠)。入れ物が先（「日次バグレポート（自動）」は、バグの語があっても入れ物）。"""
     title = str(item.get("title") or "")
     if CONTAINER.search(title.strip()):
-        return "入れ物", "題が「（自動）」で終わる"
+        return "入れ物", "タイトルが「（自動）」で終わる"
     kind = item.get("type")
     if isinstance(kind, dict) and LABEL_BUG.search(str(kind.get("name", ""))):
         return "バグ", f"Issue の種類が {kind.get('name')}"
@@ -264,14 +264,14 @@ def kind_of(item: dict) -> tuple:
         return "バグ", f"ラベル {hit}"
     m = TITLE_TAG.search(title)
     if m:
-        return "バグ", f"題の印 {m.group(0)}"
+        return "バグ", f"タイトルのマーク {m.group(0)}"
     body = str(item.get("body") or "")
     m = next((m for m in (p.search(body) for p in BODY_HEAD) if m), None)
     if m:
         return "バグ", f"本文の見出し（{m.group(1).strip()}）"
     m = TITLE_WORD.search(title)
     if m:
-        return "バグ", f"題の語（{m.group(0)}）"
+        return "バグ", f"タイトルの語（{m.group(0)}）"
     return "そのほか", ""
 
 
@@ -298,10 +298,10 @@ def ledger_refs(root: Path, bugs) -> dict:
 
 
 def author_of(item: dict) -> str:
-    """出した人の区分。道具は Bot、持ち主はリポジトリの OWNER、それ以外はほかの人（私の推測の分け方）。"""
+    """出した人の区分。ボットは user.type が Bot、持ち主は author_association が OWNER、それ以外はほかの人（私の推測の分け方）。"""
     user = item.get("user") if isinstance(item.get("user"), dict) else {}
     if user.get("type") == "Bot":
-        return "道具"
+        return "ボット"
     return "持ち主" if item.get("author_association") == "OWNER" else "ほかの人"
 
 
@@ -348,7 +348,7 @@ def ledger_cell(row: dict, has_ledger: bool) -> str:
 
 
 def stale_prs(prs: list) -> list:
-    """7 日より古い、ほかの人や道具が出した open の PR。持ち主の PR は、PR の流れ（solo-pr-flow）が見るので出さない。"""
+    """7 日より古い、ほかの人やボットが出した open の PR。持ち主の PR は、PR の流れ（solo-pr-flow）が見るので出さない。"""
     out = []
     for p in sorted(prs, key=lambda p: p["number"]):
         age = hours_since(p.get("created_at"))
@@ -389,7 +389,7 @@ def clip(text: str, limit, what: str) -> str:
 
 
 def table(rows: list, has_ledger: bool) -> list:
-    head = ["番号", "作った日", "コメント", "種類", "帳簿", "手", "題"]
+    head = ["番号", "作った日", "コメント", "種類", "帳簿", "手", "タイトル"]
     body = [[f"#{r['number']}", jst(r["created_at"]), str(r["comments"]), r["kind"], ledger_cell(r, has_ledger),
              "・".join(r["needs"]) or "-", cut(r["title"], TITLE_WIDTH)] for r in rows]
     sizes = [max(width(x[i]) for x in [head] + body) for i in range(len(head) - 1)]
@@ -439,7 +439,7 @@ def cmd_list(a, root: Path, repo: str) -> int:
     if not d["saved"]:
         print(f"見た物の記録を書けない（{state_file(repo).parent}）。このままでは mark できない")
     if d["prs"]:
-        print(f"\n{PR_DAYS} 日より古い、ほかの人や道具が出した open の PR: {len(d['prs'])} 件（出すだけ。マージはしない）")
+        print(f"\n{PR_DAYS} 日より古い、ほかの人やボットが出した open の PR: {len(d['prs'])} 件（出すだけ。マージはしない）")
         for p in d["prs"]:
             print(f"#{p['number']}  {jst(p['created_at'])}  {p['author']}{'（下書き）' if p['draft'] else ''}  {cut(p['title'], TITLE_WIDTH)}")
     return 1 if need else 0
@@ -490,7 +490,7 @@ def cmd_ledger(a, root: Path, repo: str) -> int:
             print(f"#{r['number']}  {cut(r['title'], TITLE_WIDTH)}（{r['why']}）")
     else:
         for r in todo:
-            # 写すのは題だけ。本文は、だれでも書ける長い文で、public の帳簿に写すと名前や場所が漏れることがある
+            # 写すのはタイトルだけ。本文は、だれでも書ける長い文で、public の帳簿に写すと名前や場所が漏れることがある
             cmd = [sys.executable, str(BUGS), f"--add={r['title'] or 'Issue #' + str(r['number'])}", "--source", f"Issue #{r['number']}", "--root", str(root)]
             try:
                 p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)

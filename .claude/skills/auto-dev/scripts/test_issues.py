@@ -2,12 +2,12 @@
 """issues.py を、偽の gh と一時のリポジトリで確かめる（ネットワークは使わない。PATH の先頭に置いた偽の gh が、用意した JSON を返す）。
 
 確かめること:
-  - open の一覧から PR を除き、種類を、実際の Issue の形（1 件 1 バグの報告、道具が書き足す入れ物、依頼）で決める
+  - open の一覧から PR を除き、種類を、実際の Issue の形（1 件 1 バグの報告、ツールが書き足す入れ物、依頼）で決める
   - 帳簿の「知った所」の Issue #N と突き合わせ、帳簿に無いバグだけを「写す」と出す
   - ledger --apply が、一時のリポジトリの帳簿に、知った所を Issue #N として足し、2 回目は足さない
   - mark のあとに増えたコメントを、新しい物（増えた +N）と数える。list を流していなければ、mark は読んだ記録を書かない
   - 読めなかった（API の失敗、gh が無い、リポジトリが分からない）ときに、3 で終わり、0 件と言わない
-  - 7 日より古い、ほかの人や道具が出した PR だけを、2 つ目の表に出す
+  - 7 日より古い、ほかの人やボットが出した PR だけを、2 つ目の表に出す
 """
 
 import json
@@ -76,7 +76,7 @@ def issue(number, title, body="", comments=0, labels=(), who="OWNER", bot=False,
     return d
 
 
-# 実際の Issue の形。102〜104 は、このリポジトリに立った Issue の題
+# 実際の Issue の形。102〜104 は、このリポジトリに立った Issue のタイトル
 REAL = [
     issue(102, "code-check の shell=True 判定が、変数で組み立てたコマンドを見逃す", REPORT),
     issue(103, "日次バグレポート（自動）", "## 2026-12-05\n\n1. 【バグ】…\n2. 【バグ】…\n"),
@@ -142,7 +142,7 @@ class Kinds(Base):
     def test_only_old_prs_from_others_and_tools_are_shown(self):
         self.serve(REAL + [issue(110, "Bump a from 1 to 2", pr=True, bot=True, days=10), issue(111, "Bump b from 1 to 2", pr=True, bot=True, days=2),
                            issue(112, "DEV: 自分の PR", pr=True, days=10), issue(113, "typo の直し", pr=True, who="NONE", days=10)])
-        self.assertEqual([(p["number"], p["author"]) for p in self.listed()["prs"]], [(110, "道具"), (113, "ほかの人")])
+        self.assertEqual([(p["number"], p["author"]) for p in self.listed()["prs"]], [(110, "ボット"), (113, "ほかの人")])
         out = self.run_issues("list")[1]
         self.assertIn("#110", out)
         self.assertNotIn("#112", out)
