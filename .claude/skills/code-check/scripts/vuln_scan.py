@@ -41,6 +41,8 @@ SQL = r"(\bSELECT\s+[\w*,.\s]+\s+FROM\s|\bINSERT\s+INTO\s|\bUPDATE\s+\w+\s+SET\s
 
 
 def sev_weak_hash(lines, i, m):
+    if re.search(r"usedforsecurity\s*=\s*False", lines[i][m.start():]):
+        return "注意"  # 安全のための用途ではないと書いてある。bandit も弱い指摘にする
     return "重大" if near(lines, i, SECRET_NEAR) else "注意"
 
 

@@ -48,6 +48,13 @@ class Patterns(unittest.TestCase):
                          "t = secrets.token_hex(16)", "print('Enter password:')", "cur.execute('SELECT * FROM t WHERE id = ?', (uid,))"])
         self.assertEqual(vuln_scan.scan_text("a.py", src), [])
 
+    def test_weak_hash_marked_not_for_security_is_not_high(self):
+        """usedforsecurity=False の md5/sha1 は、近くに key などの語があっても重大にしない。鍵やパスワードの用途は重大のまま。"""
+        ok = "key = hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()"
+        bad = "key = hashlib.sha1(text.encode()).hexdigest()"
+        self.assertEqual([f.sev for f in vuln_scan.scan_text("a.py", ok) if f.id == "V08"], ["注意"])
+        self.assertEqual([f.sev for f in vuln_scan.scan_text("a.py", bad) if f.id == "V08"], ["重大"])
+
     def test_yaml_load_with_nested_call_and_safe_loader_is_ok(self):
         # 引数の中の呼び出しの ) で先読みが止まり、後ろの SafeLoader を見失って誤検出していた
         for src in ("yaml." + "load(fetch(), Loader=SafeLoader)",
