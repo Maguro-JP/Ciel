@@ -219,6 +219,43 @@ class Repo(unittest.TestCase):
         self.assertIn(("B314", "重大"), b)
         self.assertLessEqual({("S306", "重大"), ("S314", "重大")}, r)
 
+    def _sev_by_path(self, src):
+        """同じ最後の行の重さを、bandit だけ、ruff だけ、どちらも無い（正規表現）の 3 つの経路で出す。行の無い経路は None。"""
+        import tools
+        if not (tools.find("ruff") and tools.find("bandit")):
+            self.skipTest("ruff と bandit が無い")
+        (self.root / "one.py").write_text(src, encoding="utf-8")
+        last = len(src.splitlines())
+        rank = {"重大": 2, "注意": 1}
+        out = {}
+        for name, found in (("bandit", vuln_scan.bandit_findings(self.root, ["one.py"])), ("ruff", vuln_scan.ruff_findings(self.root, ["one.py"])), ("正規表現", vuln_scan.scan_text("one.py", src))):
+            sevs = [f.sev for f in found if f.line == last and f.id not in ("F821",)]
+            out[name] = max(sevs, key=lambda x: rank.get(x, 0)) if sevs else None
+        return out
+
+    def test_same_severity_hardcoded_secret(self):
+        """直書きの鍵（B105・B106・B107、S105・S106・S107）は、どの経路でも重大（bandit は LOW を注意にしていた）。"""
+        for src in ('password = "hunter2hunter"\n', 'DEFAULT_TOKEN = "hunter2hunter"\n', 'def f(password="hunter2hunter"): pass\n', 'connect(password="hunter2hunter")\n'):
+            self.assertEqual(self._sev_by_path(src), {"bandit": "重大", "ruff": "重大", "正規表現": "重大"}, src)
+
+    def test_same_severity_weak_hash(self):
+        """md5 は、鍵やパスワードの近くなら重大、ほかは注意を、どの経路でも同じにする。"""
+        self.assertEqual(self._sev_by_path("import hashlib\nhashlib.md5(data)\n"), {"bandit": "注意", "ruff": "注意", "正規表現": "注意"})
+        self.assertEqual(self._sev_by_path("import hashlib\nhashlib.md5(password)\n"), {"bandit": "重大", "ruff": "重大", "正規表現": "重大"})
+
+    def test_same_severity_request_without_timeout(self):
+        """timeout の無い requests（B113、S113）は、どの経路でも注意。timeout があれば出さない。"""
+        self.assertEqual(self._sev_by_path("import requests\nrequests.get(u)\n"), {"bandit": "注意", "ruff": "注意", "正規表現": "注意"})
+        self.assertEqual(self._sev_by_path("import requests\nrequests.get(u, timeout=3)\n"), {"bandit": None, "ruff": None, "正規表現": None})
+
+    def test_same_severity_xml_parse(self):
+        """細工した XML を読む形（B313〜B319、S313〜S319）は、どの経路でも重大。defusedxml なら出さない。"""
+        for head, call in (("import xml.etree.ElementTree as ET", "ET.parse(f)"), ("import xml.etree.cElementTree as CET", "CET.parse(f)"),
+                           ("import xml.sax", "xml.sax.parseString(s, h)"), ("import xml.dom.minidom", "xml.dom.minidom.parse(f)"),
+                           ("import xml.dom.pulldom", "xml.dom.pulldom.parse(f)"), ("import xml.dom.expatbuilder", "xml.dom.expatbuilder.parse(f)"),
+                           ("import xml.sax.expatreader", "xml.sax.expatreader.create_parser()")):
+            self.assertEqual(self._sev_by_path(head + "\n" + call + "\n"), {"bandit": "重大", "ruff": "重大", "正規表現": "重大"}, call)
+
     def test_cli_with_tools_merges_same_line(self):
         import tools
         if not (tools.find("bandit") and tools.find("ruff")):
