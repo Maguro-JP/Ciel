@@ -91,6 +91,15 @@ class Patterns(unittest.TestCase):
                     "def sh(cmd, " + k + "):\n    return cmd"):  # 引数の既定値。呼び出しではない
             self.assertEqual(v02("a.py", src), ["注意"], src)
 
+    def test_js_exec_with_a_variable_is_high_only_for_child_process(self):
+        # 同じ見逃しが JS にもあった。RegExp や DB の exec と名前が同じなので、child_process を読み込む行にある名前の exec だけを重大にする
+        head = "const cp = require('child_process')\nconst { exec, execSync } = require('child_process')\n"
+        for call in ("exec(cmd, cb)", "execSync(cmd)", "cp.exec(cmd)"):
+            self.assertEqual(v02("a.js", head + call), ["重大"], call)
+        for call in ("exec(`ls -l`)", "const m = re.exec(line)", "return $exec(regex, s) !== null"):
+            self.assertEqual(v02("a.js", head + call), ["注意"], call)
+        self.assertEqual(v02("a.js", "const m = re.exec(line)\ndb.exec(sql)"), ["注意", "注意"])  # child_process の無いファイル
+
     def test_ignore_marker(self):
         src = "subprocess.run(cmd, sh" + "ell=True)  # code-check: ignore"
         self.assertEqual(vuln_scan.scan_text("a.py", src), [])

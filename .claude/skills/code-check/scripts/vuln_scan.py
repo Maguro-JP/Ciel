@@ -35,6 +35,7 @@ NONLIT = r"\(\s*(?!\s*[\"'`]|\s*\))"  # 引数が文字列リテラルでも空�
 SECRET_NEAR = r"\b(password|passwd|pwd|token|secret|otp|nonce|session|api_key|apikey|salt|key)\b"  # code-check: ignore 検出の正規表現であり、鍵ではない
 DYN_PY = r"(\bf[\"']|\.format\(|%\s*\(|%\s*[a-zA-Z_]|\+\s*[a-zA-Z_]|[a-zA-Z_\]\)]\s*\+)"
 DYN_JS = r"(`[^`]*\$\{|\+\s*[a-zA-Z_]|[a-zA-Z_\]\)]\s*\+)"
+CP_JS = r"[\"'](?:node:)?child_process[\"']"  # child_process を読み込む文字列（require、import）
 # 英語の update や delete を含む f-string を SQL と取り違えないよう、SQL の形（FROM、INTO、SET、WHERE x =）まで見る
 SQL = r"(\bSELECT\s+[\w*,.\s]+\s+FROM\s|\bINSERT\s+INTO\s|\bUPDATE\s+\w+\s+SET\s|\bDELETE\s+FROM\s|\bWHERE\s+[\w.]+\s*(=|LIKE|IN)\b)"
 
@@ -107,8 +108,28 @@ def sev_shell_py(lines, i, m):
     return "重大" if any(c is not None and not _fixed(c) for c in cmds) else "注意"
 
 
+def _js_cp_names(lines) -> set:
+    """child_process を読み込む行にある名前（const { exec } = require('child_process') の exec、import * as cp from … の cp）。
+    長い行（1 行にまとめた配布物）は見ない。行の全部の名前が入り、見分けにならないため。"""
+    return {w for l in lines if len(l) <= 300 and re.search(CP_JS, l) for w in re.findall(r"[A-Za-z_$][\w$]*", l)} - {"this"}
+
+
 def sev_shell_js(lines, i, m):
-    return "重大" if re.search(DYN_JS, lines[i]) else "注意"
+    line = lines[i]
+    if re.search(DYN_JS, line):
+        return "重大"
+    before, arg = line[max(0, m.start() - 200):m.start()], line[m.end():m.end() + 200]  # 呼び出しの前後だけ（1 行が何 MB もある配布物で遅くしない）
+    # 変数や式を渡す形だけを見る。決まった文字列（`...`）、引数なし、宣言（function exec(cmd)、exec(sql: string)）、別の名前（$exec、#exec）は注意のまま
+    if not re.match(r"[A-Za-z_$]", arg) or re.match(r"[\w$]+\s*\??\s*:", arg) or re.search(r"(\bfunction\b[\s*]*|[$#])$", before):
+        return "注意"
+    # RegExp や DB の exec と名前が同じなので、child_process の物と分かるときだけ重大にする
+    # （cp.exec の cp や素の exec が、child_process を読み込む行にある。require('child_process').exec と続けて書いている）
+    if re.search(r"\.\s*$", before):
+        owner = re.search(r"(?:([\w$]+)|(" + CP_JS + r"\s*\)))\s*\.\s*$", before)
+        known = bool(owner) and (bool(owner.group(2)) or owner.group(1) in _memo("js", lines, _js_cp_names))
+    else:
+        known = m.group(1) in _memo("js", lines, _js_cp_names)
+    return "重大" if known else "注意"
 
 
 def sev_assert(lines, i, m):
