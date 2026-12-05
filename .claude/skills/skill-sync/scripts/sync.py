@@ -52,6 +52,11 @@ def split_entries(text: str):
     return "".join(head), ["".join(b) for b in blocks]
 
 
+def title_key(block: str) -> str:
+    """見出しを比べる形。❔ を ❓ に替えただけの見出しは、同じ教訓として扱う（別の項目として足すと 2 つに並ぶ）。"""
+    return block.splitlines()[0].strip().replace("❔", "❓")
+
+
 def load_retired_lessons() -> frozenset:
     """Ciel が前に配った、教訓の古い「次から」の文。ファイルが無ければ空（何も替えない）。"""
     if not RETIRED_LESSONS.is_file():
@@ -80,12 +85,12 @@ def merge_lessons(src_text: str, dst_text: str):
     足した数と替えた数の合計を返す。"""
     head, dst_blocks = split_entries(dst_text)
     _, src_blocks = split_entries(src_text)
-    by_title = {b.splitlines()[0].strip(): b for b in src_blocks}
+    by_title = {title_key(b): b for b in src_blocks}
     retired = load_retired_lessons()
-    kept = [renew(b, by_title.get(b.splitlines()[0].strip(), ""), retired) for b in dst_blocks]
+    kept = [renew(b, by_title.get(title_key(b), ""), retired) for b in dst_blocks]
     fixed = sum(1 for old, now in zip(dst_blocks, kept) if old != now)
-    have = {b.splitlines()[0].strip() for b in dst_blocks}
-    new = [b for b in src_blocks if b.splitlines()[0].strip() not in have]
+    have = {title_key(b) for b in dst_blocks}
+    new = [b for b in src_blocks if title_key(b) not in have]
     if not new and not fixed:
         return dst_text, 0
     if new and not head.endswith("\n\n"):

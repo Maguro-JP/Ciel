@@ -152,6 +152,16 @@ class Lessons(unittest.TestCase):
         self.assertEqual(n, 2)  # 足した 1 件（Ciel にしか無い教訓）と、替えた 1 件
         self.assertEqual(sync.merge_lessons(self.CIEL, merged), (merged, 0))  # 2 回目は、足す物も替える物も無い
 
+    def test_a_heading_whose_only_difference_is_the_mark_is_the_same_record(self):
+        # 見出しの ❔ を ❓ に替えた教訓は、配った先の古い見出しの項目と同じ記録として扱う。
+        # 別の項目として足すと、同じ教訓が古い見出しと新しい見出しの 2 つに並ぶ
+        ciel = "# 失敗の記録\n\n## 2026-11-15 確認の ❓ への返事が来る前に、PR を作った\n場面: PR\n起きたこと: a\n判定の誤り: b\n" f"次から: {self.NOW}\n"
+        old = ciel.replace("❓", "❔").replace(self.NOW, self.OLD)
+        merged, n = sync.merge_lessons(ciel, old)
+        self.assertEqual(merged, ciel.replace("❓", "❔"))  # 見出しは対象のまま、「次から」だけが今の文
+        self.assertEqual(n, 1)
+        self.assertEqual(merged.count("## 2026-11-15"), 1)
+
     def test_records_written_in_the_target_are_never_rewritten(self):
         # 対象だけの教訓（Ciel に無い見出し）は、古い文と同じ「次から」でも触らない。
         # Ciel と同じ見出しでも、対象が自分で書き直した「次から」（古い文の表に無い）は触らない
