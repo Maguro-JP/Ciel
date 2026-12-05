@@ -89,6 +89,20 @@ class Patterns(unittest.TestCase):
                     "os.sys" + "tem(cmd)"):
             self.assertEqual(v02("a.py", src), ["重大"], src)
 
+    def test_shell_passed_as_a_variable_is_found(self):
+        # shell=True の字面だけを見ていて、shell=use_shell のように変数で渡す形が何も出なかった（B-035）。Bandit の B602 は変数でも見る
+        for src in ("subprocess.run(cmd, shell=use_shell)",
+                    "subprocess.run(\n    cmd,\n    shell=self.use_shell,\n)"):
+            self.assertEqual(v02("a.py", src), ["重大"], src)
+        self.assertEqual(v02("a.py", "subprocess.run('ls -l', shell=use_shell)"), ["注意"])  # 決まった文字列は注意のまま
+
+    def test_shell_variable_that_is_not_a_call_is_not_found(self):
+        # 呼び出しではない形（引数の既定値）と、シェルを通さない値は出さない
+        for src in ("def sh(cmd, shell=use_shell):\n    return cmd",
+                    "subprocess.run(cmd, shell=False)",
+                    "subprocess.run(cmd, shell=None)"):
+            self.assertEqual(v02("a.py", src), [], src)
+
     def test_shell_with_a_fixed_string_stays_low(self):
         # 決まった文字列には注入の口が無いので、注意のまま（重大に上げると、直す所の無い行で PR の前の確認が止まる）
         k = "sh" + "ell=True"

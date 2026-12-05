@@ -82,7 +82,7 @@ def _py_shell_cmds(lines) -> dict:
         if not isinstance(node, ast.Call):
             continue
         f = node.func
-        rows = [k.value.lineno - 1 for k in node.keywords if k.arg == "shell" and isinstance(k.value, ast.Constant) and k.value.value is True]
+        rows = [k.value.lineno - 1 for k in node.keywords if k.arg == "shell" and not (isinstance(k.value, ast.Constant) and k.value.value in (False, None, 0))]
         if isinstance(f, ast.Attribute) and f.attr in ("system", "popen") and getattr(f.value, "id", "") == "os":
             rows.append(f.end_lineno - 1)
         cmd = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "args"), None)
@@ -104,9 +104,11 @@ def _fixed(node) -> bool:
 
 
 def sev_shell_py(lines, i, m):
+    cmds = _memo("py", lines, _py_shell_cmds).get(i, [])
+    if m is not None and m.group(0).startswith("shell") and not re.match(r"shell\s*=\s*True\b", lines[i][m.start():]) and not cmds:
+        return None  # shell=use_shell のように変数で渡す形は、呼び出しとして読めたときだけ（引数の既定値や、構文として読めないファイルは見ない）
     if re.search(DYN_PY, lines[i]):
         return "重大"
-    cmds = _memo("py", lines, _py_shell_cmds).get(i, [])
     return "重大" if any(c is not None and not _fixed(c) for c in cmds) else "注意"
 
 
@@ -194,7 +196,7 @@ def sev_yaml_load(lines, i, m):
 PATTERNS = [
     ("V01", PY, r"\b(eval|exec)" + NONLIT, "重大", "eval/exec に文字列でない物を渡している（任意のコードの実行。B307/B102）", "ast.literal_eval か、許す値の表に置き換える"),
     ("V01", JS, r"\b(eval" + NONLIT + r"|new\s+Function\s*\()", "重大", "eval/new Function（任意のコードの実行。OWASP A03）", "JSON.parse か、許す値の表に置き換える"),
-    ("V02", PY, r"shell\s*=\s*True", sev_shell_py, "shell=True（コマンドの注入。B602）", "引数を配列で渡し shell=False にする。組み立てるなら shlex.quote"),
+    ("V02", PY, r"shell\s*=\s*(?!False\b|None\b|0\b)[A-Za-z_(\[]", sev_shell_py, "shell=True か、変数で渡した shell（コマンドの注入。B602）", "引数を配列で渡し shell=False にする。組み立てるなら shlex.quote"),
     ("V02", PY, r"\bos\.(system|popen)\(", sev_shell_py, "os.system/os.popen に組み立てた文字列を渡している（コマンドの注入。B605）", "subprocess.run に配列で渡す"),
     ("V02", JS, r"\b(exec|execSync)\s*\(\s*", sev_shell_js, "child_process.exec に組み立てた文字列を渡している（コマンドの注入。OWASP A03）", "execFile か spawn に配列で渡す"),
     ("V03", PY, r"\b(pickle|cPickle|dill|shelve)\.(load|loads)\(|\bmarshal\.loads?\(", "重大", "pickle/marshal の読み込み（細工したデータでコードが動く。B301/B302）", "json か、署名を検証した上で読む"),
