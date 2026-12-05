@@ -193,11 +193,42 @@ class Mark(Base):
         self.serve([dict(i, comments=4, updated_at=ago(0)) if i["number"] == 104 else i for i in grown])
         self.assertEqual(self.listed()["by"][104]["needs"], ["増えた +1"])
 
+    def read_at(self) -> str:
+        return json.loads(next(self.state.rglob("*.json")).read_text(encoding="utf-8"))["read"]["at"]
+
+    def age_the_record(self, hours: float, part: str = "read"):
+        """読んだ記録（read）か、見た物（seen）の時刻を、今から何時間前かに書き換える。"""
+        f = next(self.state.rglob("*.json"))
+        d = json.loads(f.read_text(encoding="utf-8"))
+        d[part]["at"] = ago(hours / 24)
+        f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        return d[part]["at"]
+
+    def test_a_list_with_nothing_to_do_renews_the_record(self):
+        # 手の要る物が無ければ、読む物も無い。list を流すだけで記録の時刻が進み、mark を流し忘れてもフックに差し戻されない
+        self.listed()
+        self.run_issues("mark")
+        old = self.age_the_record(30)
+        self.assertEqual(self.listed()["code"], 0)
+        self.assertGreater(self.read_at(), old)
+        # 手の要る物があるうちは進めない（読んでいないのに、読んだことにしない）
+        old = self.age_the_record(30)
+        self.serve([dict(i, comments=5, updated_at=ago(0)) if i["number"] == 104 else i for i in REAL])
+        self.assertEqual(self.listed()["code"], 1)
+        self.assertEqual(self.read_at(), old)
+
     def test_mark_without_a_list_writes_nothing(self):
         code, out, _ = self.run_issues("mark")
         self.assertEqual(code, 1)
         self.assertIn("list", out)
         self.assertFalse(list(self.state.rglob("*.json")))
+        # 1 日より前に見た一覧も、読んだ記録にしない（古い一覧を、今読んだことにしない）
+        self.listed()
+        self.age_the_record(30, "seen")
+        code, out, _ = self.run_issues("mark")
+        self.assertEqual(code, 1)
+        self.assertIn("list が古い", out)
+        self.assertNotIn("read", json.loads(next(self.state.rglob("*.json")).read_text(encoding="utf-8")))
 
     def test_show_new_gives_only_the_comments_after_the_last_read(self):
         old = {"body": "前のアイデア", "created_at": ago(3), "updated_at": ago(3), "user": {"type": "User"}, "author_association": "OWNER"}

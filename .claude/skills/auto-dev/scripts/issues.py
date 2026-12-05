@@ -27,6 +27,7 @@ GraphQL が拒まれる環境があるので、`gh issue list` などは使わ�
 読んだ記録は、追跡されない場所に置く（デフォルトは ~/.claude/state/auto-dev/issues/<owner>__<repo>.json。環境変数 AUTO_DEV_STATE で置き場を変えられる）。
 list と ledger が見た物（seen）を書き、mark がそれを読んだ記録（read）に写す。mark は API を読み直さないので、
 list のあとに付いたコメントを、読んでいないのに読んだことにしない。
+手の要る物が無い list と ledger は、読む物が無いので、読んだ記録の時刻を自分で進める（変わりの無いサイクルでは、mark は要らない）。
 
 値のうち、切る長さ（タイトルは幅 80、本文 4000 文字、コメント 2000 文字）、ページの上限（10）、mark が写せる list の古さ（24 時間）は私の推測。
 """
@@ -194,6 +195,13 @@ def record_seen(repo: str, items: list) -> bool:
     st["seen"] = {"at": iso(now_utc()), "issues": snapshot(items)}
     st.pop("failed", None)
     return save_state(repo, st)
+
+
+def mark_read(repo: str, state: dict) -> bool:
+    """見た物（seen）を、読んだ記録（read）に写して書く。書けたかを返す。API は読まない。"""
+    seen = _part(state, "seen")
+    state["read"] = {"at": iso(now_utc()), "seen_at": seen.get("at") or "", "issues": seen.get("issues") if isinstance(seen.get("issues"), dict) else {}}
+    return save_state(repo, state)
 
 
 def record_failed(repo: str, why: str) -> None:
@@ -401,9 +409,14 @@ def collect(root: Path, repo: str) -> dict:
     items, prs, more = fetch_open(repo)
     saved = record_seen(repo, items)
     bugs = load_bugs()
-    prev = _part(load_state(repo), "read")
+    state = load_state(repo)
+    prev = _part(state, "read")
     rows = build_rows(items, ledger_refs(root, bugs), prev, bugs is not None)
-    return {"rows": rows, "prs": stale_prs(prs), "more": more, "has_ledger": bugs is not None, "read_at": prev.get("at") or "", "saved": saved}
+    # 手の要る物が無ければ、読む物も無い。読んだ記録の時刻をここで進める（変わりの無いサイクルで、mark を流し忘れて差し戻されないように）。
+    # 手の要る物があるうちは進めない。読んでいないのに、読んだことにしない
+    renewed = saved and not more and not any(r["needs"] for r in rows) and mark_read(repo, state)
+    return {"rows": rows, "prs": stale_prs(prs), "more": more, "has_ledger": bugs is not None, "read_at": prev.get("at") or "",
+            "saved": saved, "renewed": bool(renewed)}
 
 
 def cmd_list(a, root: Path, repo: str) -> int:
@@ -412,11 +425,13 @@ def cmd_list(a, root: Path, repo: str) -> int:
     shown = rows if a.all else need
     fixed = [r["number"] for r in rows if r["fixed_but_open"]]
     if a.json:
-        print(json.dumps({"ok": True, "repo": repo, "read_at": d["read_at"] or None, "open": len(rows), "needs": len(need),
+        print(json.dumps({"ok": True, "repo": repo, "read_at": d["read_at"] or None, "renewed": d["renewed"], "open": len(rows), "needs": len(need),
                           "issues": shown, "hidden": len(rows) - len(shown), "prs": d["prs"], "truncated": d["more"],
                           "fixed_but_open": fixed}, ensure_ascii=False, indent=1))
         return 1 if need else 0
     last = f"前に読んだのは {jst(d['read_at'], '%Y-%m-%d %H:%M')}（日本時間）" if d["read_at"] else "読んだ記録は無い"
+    if d["renewed"]:
+        last += "。読む物が無いので、読んだ記録の時刻を進めた"
     print(f"open の Issue（{repo}）: {len(rows)} 件。手の要る物 {len(need)} 件（{last}）")
     if shown:
         print("\n".join(table(shown, d["has_ledger"])))
@@ -517,8 +532,7 @@ def cmd_mark(a, root: Path, repo: str) -> int:
     if age > SEEN_HOURS:
         print(f"list が古い（{int(age)} 時間前）。issues.py list を流し直してから mark する")
         return 1
-    state["read"] = {"at": iso(now_utc()), "seen_at": seen["at"], "issues": seen["issues"]}
-    if not save_state(repo, state):
+    if not mark_read(repo, state):
         raise Unreadable(f"読んだ記録を書けない（{state_file(repo).parent}）")
     print(f"読んだ記録を書きました: {repo} の open {len(seen['issues'])} 件（list を流したのは {jst(seen['at'], '%Y-%m-%d %H:%M')}。日本時間）")
     return 0
