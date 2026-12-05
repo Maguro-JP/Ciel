@@ -226,5 +226,21 @@ class MovedBase(unittest.TestCase):
         self.assertEqual(len(merge_base(self.root, "base")), 40)
 
 
+class BadRoot(unittest.TestCase):
+    """root がディレクトリでないとき、検査せずに「検出なし」で通さない（B-032）。"""
+
+    def test_file_or_missing_root_is_a_usage_error(self):
+        env = dict(os.environ, CODE_CHECK_NO_TOOLS="1")
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "sample.py"
+            f.write_text("import subprocess\nsubprocess.run(cmd, sh" + "ell=True)\n", encoding="utf-8")
+            for script in ("vuln_scan.py", "info_scan.py", "crash_check.py", "code_check.py"):
+                for target in (f, Path(d) / "no-such-dir"):
+                    r = subprocess.run([sys.executable, str(HERE / script), str(target)], capture_output=True, text=True, env=env)
+                    self.assertNotEqual(r.returncode, 0, script + " " + target.name + "\n" + r.stdout)
+                    self.assertNotIn("検出なし", r.stdout, script)
+                    self.assertIn("ディレクトリ", r.stderr, script)
+
+
 if __name__ == "__main__":
     unittest.main()
