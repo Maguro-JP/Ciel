@@ -42,6 +42,8 @@ DEFAULT_STALL_MIN = 10  # この分数、費用もトークンも動いていな
 # 子のプロンプトに必ず入れる決まり。親が子のセッションを立てて分かったことから来ている（test_fanout.py が全部入っているかを見る）
 RULES_PUSH = (
     "親のブランチ {branch} にそのまま積む。自分のブランチは作らない（リモートのブランチは消せないので、残る物を増やさない）",
+    "ローカルのブランチを作り直さない（`git checkout -B` と `git switch -C` を使わない）。立てたときのブランチのまま、`git fetch origin {branch} && git rebase FETCH_HEAD` で親の先頭に合わせる。"
+    "同じ名前のブランチを 2 つの worktree で使うと、1 本のコミットでほかの worktree の HEAD が動き、ほかの担当の直しを巻き戻す変更がステージ済みで見える",
     "区切りごとに小さくコミットし、`git pull --rebase origin {branch}` のあと `git push origin HEAD:{branch}` で push する。親とほかの子も同じブランチに push するので、push の前に必ず rebase する",
     "ターンを終える前に、必ずコミットして push する。作りかけを手元だけに残さない",
     "Agent（fork、subagent）は使わない。裏に出すのは長いコマンドだけにし、通知が来たら続ける",
