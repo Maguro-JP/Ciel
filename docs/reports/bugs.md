@@ -552,3 +552,14 @@
 - 直したコミット:
 - 修正版:
 - 直した日:
+
+## B-048 上限の決まり（limit_gate.py、agents.py、auto-dev の SKILL.md）が、ユーザーが指示した作業と開発を止める
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2026-12-05 17:42
+- 知った所: ユーザーの一言（「俺の指示したことはやらせろ」「実装させろ」）と get_session の読み（2026-12-05）
+- 症状: rejected の記録を戻る時刻（週の上限なら最大 7 日先）まで信じるので、実際の状態が 2 時間ほどで allowed_warning に戻っても、フックが Agent と create_session を止め続けます。ユーザーが指示した作業の呼び出しも止めます。allowed_warning では、バグの担当とバグ探しだけを 2 本までにするので、上限に近いあいだは、どのリポジトリでも開発（実装）が止まります。「仕事の無いサイクルは、エージェントを立てずに 1 行で終える」と agent_gate.py の理由「変わりなし」は、「long-dev は常に自律して、常にエージェントを稼働させる」に反します
+- 再現の手順: checkpoint.py limit rejected --reset <7 日先> のあと、get_session の状態が allowed_warning に戻っても、Agent の呼び出しが戻る時刻まで止まる。agents.py plan --limit allowed_warning は開発と改善を立てない。--limit rejected は「戻る時刻に予約して待つ」と出す
+- 直したコミット:
+- 修正版:
+- 直した日:
