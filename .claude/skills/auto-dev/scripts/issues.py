@@ -572,5 +572,17 @@ def main(argv=None) -> int:
         return EXIT_FAILED
 
 
+def run() -> int:
+    """入口。出力を読む側（| head など）が先に閉じても、落ちた出力（Traceback）を出さずに終える。"""
+    try:
+        code = main()
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:
+        # 残りの出力は捨てる。終わるときの flush が、同じ例外をもう一度出さないようにする
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1  # 出し切れていないので、手の要る物なし（0）とは言わない
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

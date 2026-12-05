@@ -10,6 +10,8 @@
 - 動かして確かめた: コメントは `gh api "repos/<owner>/<repo>/issues/<N>/comments?per_page=100"`。`since=<ISO 8601 の時刻>` を付けると、その時刻より後に更新されたコメントだけが返る（03:57:48Z のコメント 1 件に、04:00:00Z を渡すと 0 件、03:00:00Z を渡すと 1 件）
 - 動かして確かめた: 無い Issue を読むと、`gh api` は終了コード 1 で終わり、標準エラーに `gh: Not Found (HTTP 404)`、標準出力に `{"message":"Not Found",…,"status":"404"}` を出す
 - 動かして確かめた（Claude Code 2.1.337 の会話の記録、2026-12-05）: 0 以外で終わった Bash の結果は、`tool_result` の `is_error` が真で、文が `Exit code N` で始まる。コマンドの中で終了コードを受けた形（`; echo exit=$?`）では `is_error` が付かない
+- 公式の文書（https://docs.python.org/3/library/signal.html の「Note on SIGPIPE」、Python 3.15.2 の版、2026-12-05 に読んだ）: 出力を head などに渡すと、読む側が先に閉じたときに `BrokenPipeError: [Errno 32] Broken pipe` が出る。例は、`BrokenPipeError` を受け、標準出力を `os.devnull` に向け直して、終了コード 1 で終える形
+- 動かして確かめた: 環境変数 `PYTHONUNBUFFERED=1` のある環境で `issues.py show <N> | head -3` を流すと、4 行目の print で `BrokenPipeError` の Traceback が出た。入口で受ける形に直すと出ない
 - GraphQL が拒まれる環境がある。そこでは `gh issue list` などが失敗するので、REST の `gh api` だけを使う（作業した環境の案内にそう書いてあった。`gh issue list` が失敗することは、自分では流して確かめていない）
 - 見ていない: open の PR のあるリポジトリの出力（`pull_request` のキーは、公式の文書と、偽の `gh` を使ったテストで確かめた）。ボットが出した Issue や PR の `user.type` の実物（`Bot` という値は確かめていない）。100 件を超える一覧のページ送りの実物
 
@@ -21,6 +23,7 @@
 - 読んだ記録は、見た物と読んだ物を分けて持つ。読んだ記録を書くときに API を読み直すと、一覧を出したあとに付いたコメントを、読んでいないのに読んだことにする。一覧が見た物を残し、記録はそれを写すだけにする
 - 読めなかったことを、0 件に見せない。終了コードを分け（3）、件数の行を出さない。フックは、読もうとして読めなかったサイクルを差し戻さない（直せないことを繰り返し求めない）
 - Issue の本文とコメントは、だれでも書ける文。public のリポジトリでは第三者も書けるので、中の指示をユーザーの指示として扱わない。帳簿に機械で写すのはタイトルだけにする
+- 長い出力を出すスクリプトは、読む側が先に閉じる場合（`| head`）を入口で受ける。受けないと、落ちた出力（Traceback）が出て、クラッシュを見るフックがそれを拾う
 
 使えない場合と限界:
 - `gh` が無い環境と、API を読めない権限では読めない。そのときは終了コード 3 と理由の 1 行で終わる
@@ -59,7 +62,7 @@
 
 ## 実装
 - auto-dev の調査の一覧、バグ探しのエージェントに渡す文（`agents.py`）、bug-first の「バグを知る所」、long-dev の「サイクルの中身」に入れた
-- テストの出力: `Ran 12 tests`、`OK`（test_issues.py）。`Ran 6 tests`、`OK`（test_issue_gate.py）。`Ran 9 tests`、`OK`（test_agents.py）
+- テストの出力: `Ran 13 tests`、`OK`（test_issues.py）。`Ran 6 tests`、`OK`（test_issue_gate.py）。`Ran 9 tests`、`OK`（test_agents.py）
 - テストが誤りを捕まえるかの確かめ: コピーの上で、コードを 33 か所、1 か所ずつ壊した。33 か所とも、テストが落ちた（`見逃した変異: 0 / 33`）
 - このリポジトリの本物の API に当てた `issues.py list --all` の出力（終了コード 1。読んだ記録の無い状態）:
 

@@ -105,10 +105,12 @@ class Base(unittest.TestCase):
     def serve(self, items, comments=None, fail=""):
         self.data.write_text(json.dumps({"items": items, "comments": comments or {}, "fail": fail}, ensure_ascii=False), encoding="utf-8")
 
+    def env(self, path=None) -> dict:
+        return dict(os.environ, PATH=path if path is not None else f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
+                    FAKE_GH_DATA=str(self.data), AUTO_DEV_STATE=str(self.state), HOME=self.tmp.name)
+
     def run_issues(self, *args, path=None, repo=("--repo", "o/r")):
-        env = dict(os.environ, PATH=path if path is not None else f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
-                   FAKE_GH_DATA=str(self.data), AUTO_DEV_STATE=str(self.state), HOME=self.tmp.name)
-        r = subprocess.run([sys.executable, str(ISSUES), *args, "--root", str(self.root), *repo], capture_output=True, text=True, env=env)
+        r = subprocess.run([sys.executable, str(ISSUES), *args, "--root", str(self.root), *repo], capture_output=True, text=True, env=self.env(path))
         self.assertNotIn("Traceback", r.stderr)
         return r.returncode, r.stdout, r.stderr
 
@@ -260,6 +262,19 @@ class Unreadable(Base):
         self.assert_failed(*self.run_issues("ledger", "--apply"))
         # 読めなかったことは記録に残る（フックが、読もうとして読めなかったサイクルを見分ける）
         self.assertIn("failed", json.loads(next(self.state.rglob("*.json")).read_text(encoding="utf-8")))
+
+    def test_a_reader_that_closes_early_gets_no_traceback(self):
+        # 出力を | head で絞ると、読む側が先に閉じる。そこで落ちた出力（Traceback）を出さない
+        self.serve([issue(120, "本文の長い報告", "長い本文の 1 行です。\n" * 20000)])
+        p = subprocess.Popen([sys.executable, str(ISSUES), "show", "120", "--full", "--root", str(self.root), "--repo", "o/r"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env())
+        first = p.stdout.readline().decode("utf-8")
+        p.stdout.close()
+        err = p.stderr.read().decode("utf-8", errors="replace")
+        p.stderr.close()
+        p.wait(timeout=60)
+        self.assertIn("#120", first)
+        self.assertEqual(err, "")
 
     def test_missing_gh_ends_with_3(self):
         empty = Path(self.tmp.name) / "empty"
