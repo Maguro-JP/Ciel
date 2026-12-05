@@ -131,6 +131,33 @@ def hook_file_diffs(target_root: Path, only=None):
     return add, upd
 
 
+# bootstrap.sh が前に書いた、Stop の再入の見分けの 1 行（入力の文字の並びで見るので、空白や改行のある JSON で外れる）。
+# bootstrap.sh は既にあるファイルを上書きせず、ひな形には check.sh と test.sh が無いので、配った先に古い行が残る。
+# 手で書き換えた行には触らないよう、この 1 行と完全に同じ行だけを替える
+OLD_STOP_GUARD = "case \"$input\" in *'\"stop_hook_active\":true'*) exit 0;; esac"
+NEW_STOP_GUARD = ("if python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin.buffer).get(\"stop_hook_active\") else 1)' "
+                  "<<<\"$input\" 2>/dev/null; then exit 0; fi  # no-fake: ignore（読めない入力では、Traceback を出さずに、いつも通り走る）")
+STOP_GUARD_FILES = ("check.sh", "test.sh")
+
+
+def stale_stop_guards(target_root: Path):
+    """古い再入の見分けの行が残っている check.sh と test.sh の名前の列。"""
+    out = []
+    for name in STOP_GUARD_FILES:
+        f = target_root / ".claude" / "hooks" / name
+        if f.is_file() and OLD_STOP_GUARD in f.read_text(encoding="utf-8").splitlines():
+            out.append(name)
+    return out
+
+
+def apply_stop_guards(target_root: Path, names):
+    """古い 1 行だけを今の 1 行に替える。ほかの行（そのリポジトリのコマンド）と行末の形は変えない。"""
+    for name in names:
+        f = target_root / ".claude" / "hooks" / name
+        lines = f.read_text(encoding="utf-8").splitlines(keepends=True)
+        f.write_text("".join(NEW_STOP_GUARD + l[len(l.rstrip("\r\n")):] if l.rstrip("\r\n") == OLD_STOP_GUARD else l for l in lines), encoding="utf-8")
+
+
 def _command_exists(cmd: str, target_root: Path) -> bool:
     """登録のコマンドが指すファイルが対象にあるか。python3 や cat の後ろの最初のパスで見る。"""
     for tok in cmd.replace("||", " ").split():
@@ -296,6 +323,9 @@ def main():
     h_add, h_upd = hook_file_diffs(target_root, set(names) if a.only else None)
     cur, missing = (None, []) if a.only else settings_missing(target_root)
     fixed = (cur or {}).get("_reanchored", 0)
+    guards = [] if a.only else stale_stop_guards(target_root)
+    if a.apply and guards:
+        apply_stop_guards(target_root, guards)
     if a.apply and (h_add or h_upd or missing or fixed):
         # コピーしたあとに登録を見直す。コピーで初めてファイルがそろうものがある
         apply_hooks(target_root, h_add, h_upd, cur if cur is not None else {}, [])
@@ -306,12 +336,12 @@ def main():
     if a.json:
         print(json.dumps({"target": str(target_root), "add": add,
                           "update": upd, "same": same,
-                          "hooks_add": h_add, "hooks_update": h_upd,
+                          "hooks_add": h_add, "hooks_update": h_upd, "hooks_stop_guard": guards,
                           "settings_add": [f"{ev} {h.get('command','')}" for ev, _, h in missing],
                           "applied": a.apply}, ensure_ascii=False, indent=2))
-        return 0 if not (add or upd or h_add or h_upd or missing or fixed) else (0 if a.apply else 1)
+        return 0 if not (add or upd or h_add or h_upd or guards or missing or fixed) else (0 if a.apply else 1)
 
-    if not add and not upd and not h_add and not h_upd and not missing and not fixed:
+    if not add and not upd and not h_add and not h_upd and not guards and not missing and not fixed:
         return 0          # 差分なし。何も言わない
 
     # 向きが読めるように書く。Ciel が元で、対象リポジトリに入れる
@@ -324,6 +354,8 @@ def main():
         print(f"  {'入れた' if a.apply else '入っていない'}  hooks/{n}")
     for n in h_upd:
         print(f"  {'更新した' if a.apply else 'Ciel より古い'}  hooks/{n}")
+    for n in guards:
+        print(f"  {'直した' if a.apply else '古い'}  hooks/{n} の再入の見分けの 1 行（空白や改行のある JSON で外れる）")
     for ev, _, h in missing:
         print(f"  {'登録した' if a.apply else '登録がない'}  {ev}: {h.get('command', '')}")
     if fixed:

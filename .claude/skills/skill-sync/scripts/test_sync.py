@@ -139,6 +139,55 @@ class TemplateHooks(unittest.TestCase):
             self.assertEqual((hooks / "pr-nudge.sh").read_text(encoding="utf-8"), "古いフック\n")
 
 
+class StopGuard(unittest.TestCase):
+    """bootstrap.sh は、既にあるファイルを上書きしない。配った先の test.sh と check.sh に古い 1 行（Stop の再入を、入力の
+    文字の並びで見る）が残ると、空白の入った JSON で外れ、止めた直後にもう一度走る（B-028 の直しが届かない）。
+    その 1 行だけを今の 1 行に替え、ほかの行（そのリポジトリのコマンド）には触らないことを見る。"""
+
+    OLD = "case \"$input\" in *'\"stop_hook_active\":true'*) exit 0;; esac"
+    BODY = "#!/usr/bin/env bash\nset -uo pipefail\ninput=\"$(cat)\"\n%s\necho own-command >&2; exit 2\n"
+    SPACED = '{"session_id": "s",\n  "stop_hook_active": true}'
+
+    def make(self, tmp, name, line):
+        (Path(tmp) / ".claude/hooks").mkdir(parents=True, exist_ok=True)
+        f = Path(tmp) / ".claude/hooks" / name
+        f.write_text(self.BODY % line, encoding="utf-8")
+        return f
+
+    def run_hook(self, f, payload):
+        """そのリポジトリのコマンドまで走れば 2、再入として止まれば 0。"""
+        return subprocess.run(["bash", str(f)], input=payload, capture_output=True, text=True, cwd=f.parent).returncode
+
+    def test_old_line_is_replaced_and_the_json_spacing_no_longer_matters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            files = [self.make(tmp, n, self.OLD) for n in ("check.sh", "test.sh")]
+            self.assertNotEqual(self.run_hook(files[0], self.SPACED), 0)  # 古い行は再入を見分けられず、後ろのコマンドまで走る
+            self.assertEqual(sync.stale_stop_guards(Path(tmp)), ["check.sh", "test.sh"])
+            sync.apply_stop_guards(Path(tmp), ["check.sh", "test.sh"])
+            for f in files:
+                self.assertEqual(self.run_hook(f, self.SPACED), 0)
+                self.assertNotEqual(self.run_hook(f, '{"stop_hook_active":false}'), 0)  # 再入でないときは、これまで通り走る
+                self.assertIn("own-command", f.read_text(encoding="utf-8"))  # そのリポジトリのコマンドは残る
+            self.assertEqual(sync.stale_stop_guards(Path(tmp)), [])
+
+    def test_files_without_the_old_line_are_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = self.make(tmp, "test.sh", "# 自分で書いた見分け")
+            before = f.read_bytes()
+            self.assertEqual(sync.stale_stop_guards(Path(tmp)), [])
+            sync.apply_stop_guards(Path(tmp), ["test.sh"])
+            self.assertEqual(f.read_bytes(), before)
+
+    def test_new_line_is_what_bootstrap_writes(self):
+        # 替える先の行が bootstrap.sh の出す行とずれると、新しく作ったリポジトリと配った先で見分け方が分かれる
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True, capture_output=True)
+            (Path(tmp) / "Makefile").write_text("test:\n\t@true\n", encoding="utf-8")
+            boot = ROOT / ".claude/skills/repo-bootstrap/scripts/bootstrap.sh"
+            subprocess.run(["bash", str(boot), tmp], check=True, capture_output=True, timeout=120)
+            self.assertIn(sync.NEW_STOP_GUARD, (Path(tmp) / ".claude/hooks/test.sh").read_text(encoding="utf-8").splitlines())
+
+
 class Lessons(unittest.TestCase):
     """LESSONS.md は対象の記録なので、Ciel にしか無い項目を足すだけにしてきた。足すだけだと、Ciel で「次から」を直しても、
     配った先の同じ見出しの教訓には古い文が残り、セッションの始めに古い決まりが差し込まれ続ける。
