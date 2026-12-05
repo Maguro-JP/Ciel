@@ -207,6 +207,18 @@ class Repo(unittest.TestCase):
         found = {f.path: f.sev for f in vuln_scan.ruff_findings(self.root, ["fixed.py", "dyn.py"]) if f.id == "S602"}
         self.assertEqual(found, {"fixed.py": "注意", "dyn.py": "重大"})
 
+    def test_ruff_matches_bandit_medium(self):
+        """bandit が重大（MEDIUM）にする mktemp（B306）と XML の読み込み（B314）は、ruff の S306・S314 でも重大。入っているツールで重さを変えない。"""
+        import tools
+        if not (tools.find("ruff") and tools.find("bandit")):
+            self.skipTest("ruff と bandit が無い")
+        (self.root / "m.py").write_text("import tempfile\nimport xml.etree.ElementTree as ET\ntempfile.mktemp()\nET.parse(f)\n", encoding="utf-8")
+        r = {(f.id, f.sev) for f in vuln_scan.ruff_findings(self.root, ["m.py"])}
+        b = {(f.id, f.sev) for f in vuln_scan.bandit_findings(self.root, ["m.py"])}
+        self.assertIn(("B306", "重大"), b)
+        self.assertIn(("B314", "重大"), b)
+        self.assertLessEqual({("S306", "重大"), ("S314", "重大")}, r)
+
     def test_cli_with_tools_merges_same_line(self):
         import tools
         if not (tools.find("bandit") and tools.find("ruff")):
