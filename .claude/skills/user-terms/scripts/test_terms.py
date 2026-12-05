@@ -51,6 +51,15 @@ class Table(unittest.TestCase):
         self.assertEqual(find("配列で渡す（shell=False、execFile、spawn）。"), [])
         self.assertEqual([u for _, _, u in find("セッションを spawn する。")], ["セッションをたてる"])
 
+    def test_module_and_command_names_are_not_variants(self):
+        # モジュールの名前（secrets）、コマンドの名前（npm audit、pip-audit）は文章の語ではない
+        self.assertEqual(find("| V09 | random | 予測できる | secrets、crypto.randomBytes | B311 |"), [])
+        self.assertEqual(find("依存の脆弱性（pip-audit、npm audit）。"), [])
+        self.assertEqual(find("Actions の secrets はマスクされる。"), [])
+        # 文の中の言い換えは拾える
+        self.assertEqual([u for _, _, u in find("secrets をリポジトリに入れない。")], ["機密情報"])
+        self.assertEqual([u for _, _, u in find("コードの audit を行う。")], ["精査"])
+
     def test_code_quotes_urls_paths_are_skipped(self):
         text = "`repo` と「プルリク」と https://example.com/repo と docs/USAGE.md と <owner>/<repo> は見ない。\n```\nRoutine\n```\n"
         self.assertEqual(find(text), [])

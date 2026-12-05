@@ -36,7 +36,7 @@ ja-proofread の `glossary.md`（開発者の間で通る語の既定）と重�
 | 履歴 | ヒストリー、history | 発言 |
 | 作業 | タスク、task、tasks | CLAUDE.md |
 | 成果物 | アウトプット、デリバラブル、deliverable、deliverables | 発言 |
-| 機密情報 | 秘密情報、シークレット、秘匿情報、機微情報、クレデンシャル、credential、credentials、secret、secrets | 発言 |
+| 機密情報 | 秘密情報、シークレット、秘匿情報、機微情報、クレデンシャル、credential、credentials、secret、(?i:(?<![\w-])(?<!Actions の )(?<!\u3001)secrets(?![\w-])(?!\u3001)) | 発言 |
 | 整理整頓 | 掃除、クリーンアップ、cleanup | 発言 |
 | 一時ファイル | テンポラリファイル、temp ファイル、一時的なファイル | CLAUDE.md |
 | public | パブリック | 発言 |
@@ -49,7 +49,7 @@ ja-proofread の `glossary.md`（開発者の間で通る語の既定）と重�
 | 嘘 | ハルシネーション、幻覚、虚偽、hallucination | 発言 |
 | 間違い | ミス、ミステイク、mistake | 発言 |
 | 反抗 | 反発、プッシュバック、pushback | 発言 |
-| 精査 | 監査、オーディット、audit | 発言 |
+| 精査 | 監査、オーディット、(?i:(?<![\w-])(?<!npm )audit(?![\w-])) | 発言 |
 | 無駄 | オーバーヘッド、overhead | 発言 |
 | 更新 | アップデート、update | 発言 |
 | README | リードミー | 発言 |
