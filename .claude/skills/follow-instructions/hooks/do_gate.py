@@ -10,7 +10,8 @@
   b. 人の発言が指示で、実装の語（IMPL）があるのに、実装の跡が無く、返答に「やっていない」「できない」も無い
   c. 人の発言が指摘か訂正（directives.py の CORRECTION か POINTED）なのに、実装の跡が無い。
      止めるだけの訂正（STOP_WORDS だけで、ほかに指摘の語も実装の語も無い一言）は、止めることが答えなので当てない
-通すのは、最後の人の発言から後の自分の文に「❌」で始まる行（止められた層の名前と試した経路）があるとき。
+通すのは、最後の人の発言から後の自分の文に「❌ できない」で始まる行（止められた層の名前と試した経路）があるとき。
+落ちた検査や原因を知らせる、ほかの ❌ の行では通さない（どの ❌ の行でも通すと、1 行で、人の発言が来るまでの全部の返答が素通りになる）。
 実装の跡は、成功した Edit・Write・NotebookEdit・Agent（担当に出した）の呼び出しと、Bash の git commit・git push・--apply・sed -i。
 
 a の形は、今の返答（最後の通知や差し戻しから後の文）だけで見る。最後の人の発言から後の全部で見ると、直したあとも、
@@ -57,7 +58,7 @@ POINTED = re.compile(r"おかしい|間違|バグ|壊れ|動かない|直って�
 # 止めるだけの訂正の語。directives.py の CORRECTION のうち、止めることが答えになる物
 STOP_WORDS = re.compile(r"やめて|やめろ|するな|しないで|使うな|やるな|書くな|禁止")
 NOT_DONE = re.compile(r"やっていない|やっていません|できない|できません")
-BLOCKED_LINE = re.compile(r"(?m)^\s*❌")
+BLOCKED_LINE = re.compile(r"(?m)^\s*❌\s*できない")  # 決まった形（❌ できない: 層の名前、試した経路）だけ。落ちた検査を知らせる ❌ の行では通さない
 TRACE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "Agent", "Task")  # MultiEdit と Task は、同じツールの前の名前
 BASH_TRACE = re.compile(r"\bgit\b[^\n;|&]*?\s(?:commit|push)\b|(?<!\S)--apply\b|\bsed\s+(?:-\S+\s+)*?-[A-Za-z]*i\b")
 QUOTED = re.compile(r"```.*?(?:```|\Z)|「[^」]*」|`[^`\n]*`", re.S)

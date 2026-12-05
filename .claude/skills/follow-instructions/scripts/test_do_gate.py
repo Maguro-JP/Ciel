@@ -94,6 +94,11 @@ class DoGate(unittest.TestCase):
         rows = [human("表を直して"), *LOOK, say("❌ できない: クラウドの判定に止められた。Edit と Bash を 1 回ずつ試した。\n🔵 上限が戻ってから続けます。")]
         self.assertEqual(self.run_hook(rows), (0, ""))
 
+    def test_other_cross_line_does_not_pass(self):
+        # 落ちた検査を知らせる ❌ の行は、止められた層を書いた行ではないので、通す理由にならない
+        rows = [human("表を直して"), *LOOK, say("❌ 落ちた: precheck は 61/62。\n🔵 上限が戻ってから続けます。")]
+        self.assertEqual(self.run_hook(rows)[0], 2)
+
     # b. 実装の指示なのに、実装の跡が無い
     def test_directive_without_trace_is_blocked(self):
         code, err = self.run_hook([human("Stop フックを追加して"), *LOOK, say("★ 帳簿に 1 件足す案をまとめました。")])

@@ -18,7 +18,7 @@
   「🔵 エージェント: 立てない（理由）」。a は理由に サイクルの終わり・上限・停止 のどれか、b は 上限・停止 のどれかがあるとき。
   変わりが無いことは、立てない理由にしない（常にエージェントを稼働させる）。
   理由が上限だけのときは、そのターンに親が自分で実装した跡（Edit・Write・NotebookEdit の呼び出しか、Bash の git commit・git push）か、
-  ❌ で始まる行（止められた層の名前）があるときだけ通す。上限は、実装を止める・待つ・放置する理由にならない
+  「❌ できない」で始まる行（止められた層の名前と試した経路）があるときだけ通す。上限は、実装を止める・待つ・放置する理由にならない
   「❌ auto-dev 停止: …」（全体を止めた）
   b は、bug-squad の「🔵 担当: <理由>」と bug-first の「🔵 バグ: <理由>」でも通る（同じ件に、通る行を 2 種類求めない）
 bug-squad の squad_gate.py がこのターンを差し戻すときは、何も言わない。担当を立てれば両方が通るので、同じターンに 2 行出さない。
@@ -58,7 +58,7 @@ BUG_REASON = re.compile(r"停止|止め")
 LIMIT_REASON = re.compile(r"上限")  # この理由だけのときは、親が自分で実装した跡が要る
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 GIT_WRITE = re.compile(r"\bgit\b[^\n;|&]*?\s(?:commit|push)\b")
-CANNOT = re.compile(r"(?m)^\s*❌\s*\S")  # 止められて実装できなかったことを書いた行（層の名前、試した経路）
+CANNOT = re.compile(r"(?m)^\s*❌\s*できない")  # 止められて実装できなかったことを書いた行（❌ できない: 層の名前、試した経路）。落ちた検査を知らせる ❌ の行では通さない
 BUG_ESCAPE = re.compile(r"(?m)^\s*[❕🔵❗!✅❌🟡]\s*(?:担当|バグ)[:：]\s*\S")  # bug-squad と bug-first の通る行
 NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
 DONE_STATES = ("completed", "failed", "killed", "stopped", "error", "cancelled", "canceled", "timeout")

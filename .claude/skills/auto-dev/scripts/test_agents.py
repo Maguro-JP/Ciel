@@ -122,6 +122,8 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.gate([human(ROUTINE), *used(1, "Bash", command="git commit -q -F /tmp/msg.txt"), say(LIMIT_LINE)])[0], 0)
         # 止められて実装できなかったターンは、止められた層を書いた行で通す
         self.assertEqual(self.gate([human(ROUTINE), say(LIMIT_LINE + "\n❌ できない: classifier。Edit と Bash を 1 回ずつ試した")])[0], 0)
+        # 落ちた検査を知らせる ❌ の行は、止められた層を書いた行ではないので通さない
+        self.assertEqual(self.gate([human(ROUTINE), say(LIMIT_LINE + "\n❌ 落ちた: precheck は 61/62")])[0], 2)
         # サイクルの終わりの行は、今まで通り、それだけで通る
         self.assertEqual(self.gate([human(ROUTINE), say("🔵 エージェント: 立てない（サイクルの終わり。残りは無い）")])[0], 0)
 
