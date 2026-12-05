@@ -123,6 +123,21 @@ class TemplateHooks(unittest.TestCase):
             for name in add:
                 self.assertEqual((d / ".claude/hooks" / name).read_bytes(), (ROOT / ".claude/hooks" / name).read_bytes(), name)
 
+    def test_only_updates_the_hook_named_after_the_skill_and_nothing_else(self):
+        # --only lessons で配ると、lessons.sh（スキルと同じ名前のフック）も新しくなること。
+        # 古いフックのままだと、配ったテスト test_lessons_hook.py が配った先で落ちる。ほかのフックは触らない
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            hooks = d / ".claude" / "hooks"
+            hooks.mkdir(parents=True)
+            (hooks / "lessons.sh").write_text("古いフック\n", encoding="utf-8")
+            (hooks / "pr-nudge.sh").write_text("古いフック\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, str(HERE / "sync.py"), str(d), "--apply", "--only", "lessons"],
+                               capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((hooks / "lessons.sh").read_bytes(), (ROOT / ".claude/hooks/lessons.sh").read_bytes())
+            self.assertEqual((hooks / "pr-nudge.sh").read_text(encoding="utf-8"), "古いフック\n")
+
 
 class Lessons(unittest.TestCase):
     """LESSONS.md は対象の記録なので、Ciel にしか無い項目を足すだけにしてきた。足すだけだと、Ciel で「次から」を直しても、

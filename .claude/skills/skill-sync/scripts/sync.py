@@ -115,10 +115,14 @@ def lessons_changed(s: Path, d: Path) -> bool:
 TEMPLATE = SRC / "repo-bootstrap" / "templates"
 
 
-def hook_file_diffs(target_root: Path):
-    """ひな形の .claude/hooks/*.sh と対象を比べる。(入っていない, 古い) の名前の列。"""
+def hook_file_diffs(target_root: Path, only=None):
+    """ひな形の .claude/hooks/*.sh と対象を比べる。(入っていない, 古い) の名前の列。
+    only があるときは、スキルと同じ名前のフック（lessons.sh と lessons）だけ見る。
+    見ないと、--only で配ったスキルのテストが、古いフックのままの対象で落ちる。"""
     add, upd = [], []
     for f in sorted((TEMPLATE / "hooks").glob("*.sh")):
+        if only is not None and f.stem not in only:
+            continue
         d = target_root / ".claude" / "hooks" / f.name
         if not d.exists():
             add.append(f.name)
@@ -289,7 +293,7 @@ def main():
                     f.chmod(0o755)
 
     # フックのファイルと登録。スキルを入れたあとに見る（登録はファイルがあるものだけ足すため）
-    h_add, h_upd = ([], []) if a.only else hook_file_diffs(target_root)
+    h_add, h_upd = hook_file_diffs(target_root, set(names) if a.only else None)
     cur, missing = (None, []) if a.only else settings_missing(target_root)
     fixed = (cur or {}).get("_reanchored", 0)
     if a.apply and (h_add or h_upd or missing or fixed):
