@@ -58,6 +58,18 @@ TEST_OUT = re.compile(r"^Ran \d+ tests? in |^(?:FAIL|ERROR): \w+ \(|^=+ (?:FAILU
 # 引用符の中の「|」（sed の正規表現など）は、コマンドの区切りではない
 SEARCH_CMD = re.compile(r"(?:^|[;&|(]\s*)(?:grep|egrep|fgrep|rg|ag|ack)\b|\bgit\s+(?:-C\s+\S+\s+)?(?:grep|diff|show|log|blame)\b")
 VIEW_SRC = re.compile(r"""(?:^|[;&|(]\s*)(?:cat|head|tail|less|more|nl|bat|sed|awk)\b(?:'[^'\n]*'|"[^"\n]*"|[^;&|'"])*\.(?:py|pyi|js|mjs|cjs|ts|tsx|jsx|rs|go|java|kt|c|cc|cpp|h|hpp|cs|rb|php|sh|bash|md|json|ya?ml|toml|html|css|txt|rst|cfg|ini|conf)\b""")
+# ファイルを読むだけのコマンド。拡張子が無いファイル（Makefile など）でも、中身を出しただけでクラッシュではない
+READ_ONLY = {"cat", "head", "tail", "less", "more", "nl", "bat", "sed", "awk", "cut", "sort", "uniq", "wc", "tr", "cd"}
+LOG_FILE = re.compile(r"\.(?:log|out|err)\b|/var/log/")  # ログは実行の出力が溜まった物なので、今まで通り見る
+
+
+def only_reads(cmd: str) -> bool:
+    """引用符の外の区切りで分けた各部分が、すべてファイルを読むだけのコマンドか。"""
+    bare = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", "Q", cmd)
+    parts = [p.split() for p in re.split(r"[;&|]+", bare) if p.strip()]
+    return bool(parts) and all(p[0] in READ_ONLY for p in parts) and not LOG_FILE.search(cmd)
+
+
 FRAME = re.compile(r'^\s*File "([^"\n]+)", line \d+', re.M)
 OWN_SCRIPT = re.compile(r"^<(?:string|stdin)>$")
 INSTALLED = re.compile(r"site-packages|dist-packages|/lib/python\d|node_modules")
@@ -101,7 +113,7 @@ def traceback_sig(text: str, start: int):
 
 def crash(cmd: str, text: str):
     """(マークの名前, 同じクラッシュかを比べる形)。クラッシュの出力でなければ None。"""
-    if not text.strip() or SEARCH_CMD.search(cmd) or VIEW_SRC.search(cmd):
+    if not text.strip() or SEARCH_CMD.search(cmd) or VIEW_SRC.search(cmd) or only_reads(cmd):
         return None
     for name, pat in HARD:
         m = pat.search(text)

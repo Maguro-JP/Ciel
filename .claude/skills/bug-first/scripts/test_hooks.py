@@ -300,6 +300,7 @@ class Crash(unittest.TestCase):
             ("node big.js", "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n", "FATAL"),
             ("tail -50 /tmp/app.log", "[12:00:01] FATAL: could not open the settings file\n", "FATAL"),
             ("tail -50 /tmp/run.log", "starting\n" + TRACEBACK, "Traceback"),
+            ("cat input.dat | ./app", "Segmentation fault (core dumped)\n", "Segmentation fault"),
         ]
         for cmd, text, want in cases:
             hit = crash_nudge.crash(cmd, text)
@@ -323,6 +324,8 @@ class Crash(unittest.TestCase):
             ("git diff HEAD~1", TRACEBACK),
             # ソースの行を出しただけ。正規表現の中の「|」と、拡張子が py 以外のファイルでも、クラッシュの出力ではない
             ("sed -n '/Segmentation fault|SIGSEGV/p' hooks/crash_nudge.py", '    ("Segmentation fault", re.compile(r"Segmentation fault|\\bSIGSEGV\\b")),\n'),
+            ("sed -n 42p Makefile", '    ("Segmentation fault", re.compile(r"Segmentation fault|\\bSIGSEGV\\b")),\n'),
+            ("cd tools && cat Dockerfile | head -5", '    ("Segmentation fault", re.compile(r"Segmentation fault|\\bSIGSEGV\\b")),\n'),
             ("sed -n 42p notes.txt", '    ("Segmentation fault", re.compile(r"Segmentation fault|\\bSIGSEGV\\b")),\n'),
             ("python3 -c 'print(x)'", own),
             ("pip install nothing", installed),
