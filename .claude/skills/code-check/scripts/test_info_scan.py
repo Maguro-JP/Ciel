@@ -57,6 +57,14 @@ class Text(unittest.TestCase):
         self.assertIn("I09", ids(f))
         self.assertIn("I10", ids(f))
 
+    def test_age_as_elapsed_time_is_not_personal_info(self):
+        f = info_scan.scan_text("m.py", "age = now - mtime\nif age > 3600:\n    pass\n")
+        self.assertNotIn("I09", ids(f))
+
+    def test_age_as_person_attribute_is_personal_info(self):
+        for src in ("user_age = 30\n", "d = {'age': 30}\n", "age INTEGER NOT NULL,\n"):
+            self.assertIn("I09", ids(info_scan.scan_text("m.py", src)), src)
+
     def test_test_files_only_output_rules(self):
         f = info_scan.scan_text("test_a.py", "os.chmod(key, 0o" + "644)\nclass U:\n    email = 1\n", test=True)
         self.assertEqual(f, [])

@@ -39,7 +39,7 @@ HOST = re.compile(r"https?://([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?::\d+)?", re.I)
 LOCAL = re.compile(r"^(localhost|127\.|0\.0\.0\.0|example\.(com|org|net)|.*\.local|.*\.example\.com)$", re.I)
 PII = [("メールアドレス", r"\b(e[-_]?mail(_address)?|mail_addr)\b|メールアドレス"), ("電話番号", r"\b(phone(_number)?|tel(ephone)?|mobile)\b|電話番号"),
        ("住所", r"\b(address|postal_code|zip_code|zipcode)\b|住所|郵便番号"), ("氏名", r"\b(full_name|first_name|last_name|family_name|given_name|real_name)\b|氏名|本名"),
-       ("生年月日・年齢", r"\b(birth(day|_date)?|date_of_birth|dob|age)\b|生年月日"), ("公的な番号", r"\b(ssn|my_number|passport(_no)?|driver_?licen[cs]e)\b|マイナンバー|個人番号"),
+       ("生年月日・年齢", r"\b(birth(day|_date)?|date_of_birth|dob|(user|person|member|customer|patient|student|employee|child)_age|age_(years|group)|years_old)\b|[\"']age[\"']|\bage\s+(small|tiny)?int(eger)?\b|生年月日|年齢"), ("公的な番号", r"\b(ssn|my_number|passport(_no)?|driver_?licen[cs]e)\b|マイナンバー|個人番号"),
        ("支払いの情報", r"\b(credit_card|card_number|cvv|iban|bank_account)\b|クレジットカード|口座番号"), ("位置", r"\b(latitude|longitude|geolocation|gps)\b|位置情報")]
 TELEMETRY = re.compile(r"\b(pyperclip|navigator\.clipboard|clipboard\.(write|copy)|sentry_sdk|@sentry|mixpanel|amplitude|segment\.com|analytics\.js|google-analytics|googletagmanager|gtag\(|posthog|hotjar|datadog|newrelic|appinsights)\b", re.I)
 
