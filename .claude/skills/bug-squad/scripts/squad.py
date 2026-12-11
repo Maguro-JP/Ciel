@@ -150,8 +150,6 @@ def default_branch(root: Path) -> str:
 def checks(root: Path, start: str) -> list:
     """そのリポジトリにある検査のコマンド。無い物は書かない（担当が存在しない物を探して止まらないように）。"""
     found = []
-    if (root / "scripts" / "validate.sh").is_file():
-        found.append("./scripts/validate.sh")
     for rel, cmd in ((".claude/skills/code-check/scripts/code_check.py", f"python3 .claude/skills/code-check/scripts/code_check.py --diff {start}"),
                      (".claude/skills/secret-leak-check/scripts/scan.py", "python3 .claude/skills/secret-leak-check/scripts/scan.py --diff"),
                      (".claude/skills/content-audit/scripts/audit.py", "python3 .claude/skills/content-audit/scripts/audit.py --diff")):
@@ -185,6 +183,8 @@ def prompt_for(b: dict, root: Path, base: str = "", now: datetime = None) -> str
         f"バグ {bid}「{b['title']}」の担当です。親のセッションから、この 1 件だけを任されています。",
         "ほかのバグや別の作業には手を出しません。セッションやルーティンを作らず、Agent も立てず、質問しません。PR は作りません。",
         "推測で直しません。根拠が取れずに決められないことは、最後の報告に書きます。",
+        "リポジトリ全体の検査（validate.sh、precheck、テスト一式）は、親が取り込んだあとに 1 回通します。担当は、書いた再現のテストと、下の検査だけを動かします。",
+        "ツールの往復には上限があります（フックが数え、近づくと知らせます）。ファイルは探してから要る範囲だけ読み、報告は 10 行までにします。",
         "",
         f"帳簿（{ledger} の {bid}）:",
         f"- 重さ: {b['重さ'] or '書いてありません'}",

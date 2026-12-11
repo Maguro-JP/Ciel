@@ -152,6 +152,9 @@ def do_send(root, me: dict, to: str, kind: str, subject: str, body: str, reply_t
         return fail(f"送らない: 検査できない（{'、'.join(res['missing'])} が無い・動かない）")
     if res["high"]:
         return fail("送らない: タイトルか本文に重大がある（" + "、".join(res["high"][:4]) + "）。その箇所を外して送り直す")
+    if vis != "private" and not res["names"]:
+        # public のブランチに出た文は取り消せない。非公開の名前を検査できない所からは、送らない
+        return fail("送らない: public のリポジトリで、非公開の名前を検査できない（名前の一覧 ~/.config/content-audit/names.txt が無い）。一覧を置いてから送り直す")
 
     ts = store.now()
     ident = uuid.uuid4().hex[:8]

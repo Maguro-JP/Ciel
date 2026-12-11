@@ -128,20 +128,22 @@ class Handoff(unittest.TestCase):
         directives.mkdir()
         (directives / "A.json").write_text(json.dumps({"turns": 3, "entries": [
             {"n": 3, "t": "検査を通してから出して", "c": False, "ts": 1, "done": False, "done_ts": 0}]}, ensure_ascii=False), encoding="utf-8")
-        code, _, err = self.ho(self.a, "A", "write")
+        code, _, err = self.ho(self.a, "A", "write", env=lib.without_names(self.env))
+        self.assertEqual(code, 0, err)
+        text = lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md")
+        self.assertNotIn(token, text)
+        self.assertIn(f"- 何をしているか: {handoff.NO_NAMES}", text)  # 名前を検査できない所では、自由に書いた文を載せない
+        self.assertNotIn("入力の検査を直す", text)
+        self.assertIn("- 未実装の指示: 1 件", text)  # 機械の項目は載せる
+        self.assertNotIn("検査を通してから出して", text)
+
+        code, _, err = self.ho(self.a, "A", "write")  # 名前の一覧がある所
         self.assertEqual(code, 0, err)
         text = lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md")
         self.assertNotIn(token, text)
         self.assertIn(f"- 何をしているか: {handoff.WITHHELD}", text)
         self.assertIn("- 次の一手: 入力の検査を直す", text)  # 当たらなかった項目は載せる
-        self.assertIn("- 未実装の指示: 1 件", text)
-        self.assertNotIn("検査を通してから出して", text)  # 非公開の名前を検査できないので、文は載せない
-
-        names = self.root / "names.txt"
-        names.write_text("secret-project\n", encoding="utf-8")
-        code, _, err = self.ho(self.a, "A", "write", env=dict(self.env, CONTENT_AUDIT_NAMES=str(names)))
-        self.assertEqual(code, 0, err)
-        self.assertIn("  - 3 検査を通してから出して", lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md"))
+        self.assertIn("  - 3 検査を通してから出して", text)
 
     def test_stranded_counts_only_work_that_is_not_in_main(self):
         base = lib.g(self.a, "rev-parse", "HEAD")

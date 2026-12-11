@@ -56,6 +56,7 @@ STRANDED_TOP = 10     # 引き継ぎと一覧に、新しい順に載せるブ�
 FETCH_MAX = 50        # stranded --fetch が 1 回で取るブランチの数（私の推測）
 DIRECTIVES_MAX = 8    # 引き継ぎに載せる未実装の指示の数（私の推測）
 WITHHELD = "（公開の検査に当たったので載せない）"
+NO_NAMES = "（非公開の名前を検査できないので載せない）"
 SKIP_BRANCH = re.compile(r"^claude/SYNC-")  # 配布のブランチ（skill-sync）。作業ではないので、数えない
 PLACE = [("task", "何をしているか"), ("done", "済んだこと"), ("next", "次の一手"), ("where", "場所")]
 
@@ -347,7 +348,14 @@ def compose(root, me: dict, session: str, state: str, note: str, strict: bool, r
     free["head"], free["note"] = facts["head"], note.strip()
     # 秘密の検査は、非公開のリポジトリでも通す。当たった項目だけを外し、残りは載せる（1 項目のために、引き継ぎの全部を落とさない）
     joined = "\n".join(v for v in free.values() if v)
-    if joined and store.check_text(joined, audit=strict)["high"]:
+    chk = store.check_text(joined, audit=strict) if joined else {"high": [], "names": True}
+    if strict and not chk["names"]:
+        # public のブランチに出た文は取り消せない。新しいコンテナには非公開の名前の一覧が無く、content-audit は名前を検査しない。
+        # 検査できない所では、自由に書いた文（控えの項目、注意点、コミットの題）を載せず、機械の項目だけを残す
+        for k, v in list(free.items()):
+            if v:
+                free[k], withheld = (v.split(" ", 1)[0] if k == "head" else NO_NAMES), withheld + (k != "head")
+    elif chk["high"]:
         for k, v in list(free.items()):
             if v and store.check_text(v, audit=strict)["high"]:
                 free[k], withheld = WITHHELD, withheld + 1

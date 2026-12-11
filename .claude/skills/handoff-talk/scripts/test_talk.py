@@ -106,6 +106,10 @@ class Talk(unittest.TestCase):
         code, _, err = self.send(self.a, "A", kind="知らせ", body="了解しました。ありがとうございます！")
         self.assertEqual(code, 2)
         self.assertIn("相づち", err)
+        code, _, err = self.talk(self.a, "A", "send", "--to", "all", "--kind", "知らせ", "--subject", "検査", "--body-file", "-",
+                                 env=lib.without_names(self.env), stdin="main の検査が落ちています。直した人はいますか。")
+        self.assertEqual(code, 2)  # public のリポジトリで、非公開の名前を検査できない所からは送らない
+        self.assertIn("非公開の名前", err)
         self.assertEqual(lib.hub_files(self.hub), [])  # 断った物は、置き場に何も残さない
         self.assertEqual(store.tip(self.a), "")
 

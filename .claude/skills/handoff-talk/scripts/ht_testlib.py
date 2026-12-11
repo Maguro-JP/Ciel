@@ -54,8 +54,16 @@ def env_for(root: Path, **extra) -> dict:
               "CLAUDE_GATES_STATE": str(root / "gates"), "FOLLOW_INSTRUCTIONS_STATE": str(root / "directives"),
               "PYTHONIOENCODING": "utf-8"})
     (root / "home").mkdir(exist_ok=True)
+    names = root / "names.txt"  # 非公開の名前の一覧。無い所では、public のリポジトリに自由な文を出さない（その道は without_names で確かめる）
+    names.write_text("zz-private-example\n", encoding="utf-8")
+    e["CONTENT_AUDIT_NAMES"] = str(names)
     e.update({k: str(v) for k, v in extra.items()})
     return e
+
+
+def without_names(env: dict) -> dict:
+    """非公開の名前の一覧が無いコンテナの環境（新しいコンテナは、こうなっている）。"""
+    return {k: v for k, v in env.items() if k != "CONTENT_AUDIT_NAMES"}
 
 
 def run(script: str, repo: Path, session: str, *args, env: dict, stdin: str = ""):
