@@ -7,7 +7,8 @@ HEAD ごとの結果を ~/.claude/state/pr-gate/<repo>.json に残す。pr_gate.
 
 動かすもの（あるものだけ）: コミットメッセージの ID・URL・メールの検査、git diff --check、
 CI と同じ lint（ci_lint.py。.github/workflows の run にある ruff check・eslint・npm run lint などを同じ引数で流し、分かれ目から増えた指摘で落とす。
-ツールが無ければ「飛ばした」と出し、通ったことにしない）、./scripts/validate.sh、.claude/skills/*/scripts/test_*.py、
+ツールが無ければ「飛ばした」と出し、通ったことにしない）、./scripts/validate.sh、
+テストのファイル（scripts/run-tests.py があれば、CI と同じ集まり。無ければ .claude/skills/*/scripts/test_*.py）、
 .claude/hooks/test.sh（リポジトリ自身のテストの台本。無ければ pytest）、
 ja-proofread・content-audit・secret-leak-check・user-terms・ui-design・readme・knowledge の差分（base との分かれ目から。user-terms と ui-design と readme と knowledge は注意で、落とさない）、
 code-check の crash・vuln・info の差分（バグやクラッシュ・不具合や脆弱性・情報の扱いや漏洩。重大で落とす）、
@@ -75,6 +76,30 @@ def pass_by_text(name: str, code: int, out: str) -> bool:
     return code == 0
 
 
+def steps_for_tests() -> list:
+    """テストのファイルを 1 本ずつ動かす段。CI がテストを動かす scripts/run-tests.py があれば、それが並べる集まりと同じにする。
+    食い違うと、手元の precheck は通るのに、PR の CI がテストで落ちる（スキルの外に置いたテストを、手元では動かしていなかった）。
+    無いリポジトリ（スキルを配った先）では、スキルのテストだけを動かす。そのリポジトリ自身のテストは、test.sh か pytest の段が決める。"""
+    runner = Path("scripts/run-tests.py")
+    names = None
+    if runner.exists() and "--list" in runner.read_text(encoding="utf-8", errors="replace"):
+        cmd = [sys.executable, str(runner), "--list"]
+        code, out = sh(cmd)
+        if code != 0:
+            return [("tests", cmd)]  # 並べられないのは、通ったのではない。この段が落ちて、理由を出す
+        listed = out.splitlines()
+        if listed and all(Path(n).name.startswith("test_") and n.endswith(".py") and Path(n).is_file() for n in listed):
+            names = listed
+    if names is None:
+        names = sorted(glob.glob(".claude/skills/*/scripts/test_*.py"))
+    steps = []
+    for t in names:
+        parts = t.split("/")
+        in_skill = len(parts) == 5 and parts[:2] == [".claude", "skills"] and parts[3] == "scripts"
+        steps.append((parts[2] + "/" + parts[4] if in_skill else t, [sys.executable, "-I", t]))
+    return steps
+
+
 def main() -> int:
     base = default_base()
     if len(sys.argv) >= 3 and sys.argv[1] == "--base":
@@ -91,8 +116,7 @@ def main() -> int:
         steps.append(("lint", [sys.executable, str(ci_lint), "--diff", since]))
     if Path("scripts/validate.sh").exists():
         steps.append(("validate", "./scripts/validate.sh"))
-    for t in sorted(glob.glob(".claude/skills/*/scripts/test_*.py")):
-        steps.append((t.split("/")[2] + "/" + Path(t).name, f"{sys.executable} -I {t}"))
+    steps += steps_for_tests()
     has_pytest = sh([sys.executable, "-c", "import pytest"])[0] == 0
     if Path(".claude/hooks/test.sh").exists():
         # repo-bootstrap が置いた、そのリポジトリ自身のテストの台本。何をどう流すか（部品が無ければ飛ばす、など）はここが決める。

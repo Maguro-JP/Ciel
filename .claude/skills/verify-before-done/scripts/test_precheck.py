@@ -308,5 +308,76 @@ jobs:
         self.assertEqual(got, [("ruff-check", "ruff check .", False)])
 
 
+class TestSet(unittest.TestCase):
+    """precheck が動かすテストの集まりが、CI（scripts/run-tests.py）と同じであること（B-075）。
+    食い違うと、手元の precheck は通るのに、PR の CI がテストで落ちる。"""
+    RUNNER = SKILLS.parent.parent / "scripts" / "run-tests.py"
+    # 動いたことを、置き場に名前で残すテスト
+    PASSING = ("import os, unittest\nfrom pathlib import Path\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n"
+               "        Path(os.environ[\"RUN_TESTS_MARK\"], \"{mark}\").write_text(\"ran\")\n\n\n"
+               "if __name__ == \"__main__\":\n    unittest.main()\n")
+    FAILING = ("import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ng(self):\n        self.assertEqual(1, 2)\n\n\n"
+               "if __name__ == \"__main__\":\n    unittest.main()\n")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name) / "repo"
+        self.state = Path(self.tmp.name) / "state"
+        self.repo.mkdir()
+        self.write(".claude/skills/a/scripts/test_skill.py", self.PASSING.format(mark="skill"))
+        self.write("scripts/test_root.py", self.PASSING.format(mark="root"))
+        self.write("tools/deep/test_elsewhere.py", self.PASSING.format(mark="elsewhere"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, rel, text):
+        p = self.repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def with_runner(self):
+        if not self.RUNNER.exists():
+            self.skipTest("scripts/run-tests.py が入っていない（配った先のリポジトリ）")
+        self.write("scripts/run-tests.py", self.RUNNER.read_text(encoding="utf-8"))
+
+    def start(self):
+        for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("commit", "-q", "-m", "土台"),
+                     ("remote", "add", "origin", "https://example.invalid/o/Tests.git")):
+            subprocess.run(["git", "-C", str(self.repo), "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args],
+                           capture_output=True, text=True, check=True)
+
+    def ran(self, cmd):
+        """cmd を動かし、動いたテストの名前の集まりを返す。"""
+        mark = Path(tempfile.mkdtemp(dir=self.tmp.name))
+        env = dict(os.environ, PR_GATE_STATE=str(self.state), RUN_TESTS_MARK=str(mark))
+        r = subprocess.run(cmd, cwd=str(self.repo), capture_output=True, text=True, env=env, timeout=300)
+        return r, {p.name for p in mark.iterdir()}
+
+    def test_precheck_runs_the_same_tests_as_ci(self):
+        self.with_runner()
+        self.start()
+        r, local = self.ran([sys.executable, "-I", str(PRECHECK), "--base", "HEAD"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        _, ci = self.ran([sys.executable, "scripts/run-tests.py"])
+        self.assertEqual(local, ci)
+        self.assertEqual(local, {"skill", "root", "elsewhere"})
+
+    def test_failing_test_outside_the_skills_stops_precheck(self):
+        self.with_runner()
+        self.write("scripts/test_root.py", self.FAILING)
+        self.start()
+        r, _ = self.ran([sys.executable, "-I", str(PRECHECK), "--base", "HEAD"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertRegex(r.stdout, r"NG\s+scripts/test_root\.py")
+
+    def test_without_the_runner_the_skill_tests_still_run(self):
+        # 配った先には scripts/run-tests.py が無い。スキルのテストは、今までどおり動かす
+        self.start()
+        r, local = self.ran([sys.executable, "-I", str(PRECHECK), "--base", "HEAD"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("skill", local)
+
+
 if __name__ == "__main__":
     unittest.main()

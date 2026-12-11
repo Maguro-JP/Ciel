@@ -7,9 +7,11 @@
 
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -104,6 +106,44 @@ class Runner(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertRegex(r.stdout, r"NG\s.*a/test_slow\.py")
         self.assertIn("1 秒で終わらないので止めた", r.stdout)
+
+    @unittest.skipUnless(os.name == "posix", "処理のまとまりごと止める形は POSIX だけ")
+    def test_stopping_the_runner_stops_the_running_test_too(self):
+        # 実行役が止められたら（CI の取り消し、手元の Ctrl-C）、動かしていたテストを残さない。残ると、裏で動き続けて出力を汚す
+        self.put("a/test_slow.py", "import os, time\nfrom pathlib import Path\n"
+                 "Path(os.environ['RUN_TESTS_MARK'], 'pid').write_text(str(os.getpid()))\ntime.sleep(60)\n")
+        git(self.root, "add", ".")
+        env = dict(os.environ, RUN_TESTS_MARK=str(self.mark))
+        p = subprocess.Popen([sys.executable, str(SCRIPT), "--root", str(self.root)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.communicate()))
+        deadline = time.monotonic() + 20
+        while not (self.mark / "pid").is_file() or not (self.mark / "pid").read_text():
+            self.assertLess(time.monotonic(), deadline, "テストが始まらない")
+            time.sleep(0.05)
+        child = int((self.mark / "pid").read_text())
+        p.send_signal(signal.SIGTERM)
+        self.assertNotEqual(p.wait(timeout=20), 0)
+
+        def alive():
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                return False
+            return True
+        deadline = time.monotonic() + 10
+        while alive() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(alive(), "実行役を止めたあとも、テストの処理が残っている")
+
+    def test_list_prints_the_files_without_running_them(self):
+        # precheck.py が、CI と同じ集まりを動かすために読む。並べるだけで、テストは動かさない
+        self.put("a/test_one.py", PASSING.format(mark="one"))
+        self.put("b/c/test_two.py", PASSING.format(mark="two"))
+        git(self.root, "add", ".")
+        r = self.run_tests("--list")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines(), ["a/test_one.py", "b/c/test_two.py"])
+        self.assertEqual(list(self.mark.iterdir()), [])
 
     def test_no_test_file_is_not_reported_as_passed(self):
         # 1 本も見つからないのは、通ったのではなく、探し方が壊れている
