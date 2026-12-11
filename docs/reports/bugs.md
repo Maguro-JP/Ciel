@@ -677,12 +677,12 @@
 
 ## B-057 token-efficiency の efficiency_core.py が、プロンプトを user_input の欄で読み、深さの依頼の見分けが動かない（budget.py も同じ形）
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-12 00:37
 - 知った所: Issue #103 の B2
 - 症状: token-efficiency の efficiency_core.py が、プロンプトを user_input の欄で読み、深さの依頼の見分けが動かない（budget.py も同じ形）
 - 再現の手順: UserPromptSubmit の入力（prompt の欄に深さの依頼の文）を efficiency_core.py に渡し、深さの依頼の分岐に入らないことを見る。efficiency_core.py の 75 行、budget.py の 31 行の辺り
-- 直したコミット:
+- 直したコミット: 330bdb3
 - 修正版:
 - 直した日:
 - 担当: 修正 B-057 efficiency_core.py の欄の名前（2026-12-12 00:40）
@@ -713,24 +713,24 @@
 
 ## B-060 common.py の CIEL_ROOT の既定値が /home/user/Ciel の決め打ち
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-12 00:37
 - 知った所: Issue #103 の S3
 - 症状: common.py の CIEL_ROOT の既定値が /home/user/Ciel の決め打ち
 - 再現の手順: common.py の 23 行の辺りを読み、別の場所に置いた clone で動かす
-- 直したコミット:
+- 直したコミット: 3b4684e
 - 修正版:
 - 直した日:
 - 担当: 修正 B-060 CIEL_ROOT の決め打ち（2026-12-12 00:40）
 
 ## B-061 outside_any_repo が 4 つのフックに写されていて、形が少しずつ違う
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-12 00:37
 - 知った所: Issue #103 の S-outside
 - 症状: outside_any_repo が 4 つのフックに写されていて、形が少しずつ違う
 - 再現の手順: ui_nudge.py、no_browser.py、memory_nudge.py、code_nudge.py の outside_any_repo を見比べる
-- 直したコミット:
+- 直したコミット: 1204559
 - 修正版:
 - 直した日:
 - 担当: 修正 B-061 outside_any_repo の写し（2026-12-12 00:40）
@@ -758,3 +758,15 @@
 - 修正版:
 - 直した日:
 - 担当: 修正 B-063 GUIDELINES.md の二重のパス（2026-12-12 00:40）
+
+## B-064 token-efficiency の深さの依頼の見分けが英語の語だけで、日本語の依頼（詳しく など）を拾わない
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:41
+- 知った所: B-057 の担当の報告（2026-12-12）
+- 症状: token-efficiency の深さの依頼の見分けが英語の語だけで、日本語の依頼（詳しく など）を拾わない
+- 再現の手順: UserPromptSubmit の入力の prompt に、日本語の深さの依頼の文を入れて efficiency_core.py に渡し、深さの文が出ないことを見る
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 担当: 修正 B-057 の担当（続き）（2026-12-12 00:41）
