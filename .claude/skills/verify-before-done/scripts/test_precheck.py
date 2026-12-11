@@ -7,6 +7,9 @@ MovedBase: 差分の検査が、base との分かれ目から後だけを見る�
 
 CiLint: リポジトリの CI が流している lint を、precheck も同じ引数で流すこと（B-026）。
 CI の lint を流さないと、手元の precheck は通るのに、PR の CI が落ちる。
+
+FixesNote: バグの帳簿で状態が進んだ節に Issue の番号があるのに、コミットメッセージに Fixes #N が無いとき、注意の 1 行が出ること。
+出ないと、直したのに Issue が open のまま残る。PR の本文に書く道もあるので、落とさない。
 """
 
 import json
@@ -108,6 +111,40 @@ class MovedBase(unittest.TestCase):
             self.assertEqual(precheck.fork_point("no-such-ref"), "no-such-ref")  # 分かれ目が取れなければ base のまま
         finally:
             os.chdir(cwd)
+
+
+class FixesNote(unittest.TestCase):
+    LEDGER = "# バグの帳簿\n\n## B-001 並べ替えが逆になる\n- 重さ: 重い\n- 状態: {state}\n- 知った所: ユーザーの発言\n- Issue: #12\n- 症状: 逆に並ぶ\n"
+    write, git, commit, precheck, tearDown = MovedBase.write, MovedBase.git, MovedBase.commit, MovedBase.precheck, MovedBase.tearDown
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name) / "repo"
+        self.state = Path(self.tmp.name) / "state"
+        self.repo.mkdir()
+        for rel in ("auto-dev/scripts/issues.py", "bug-first/scripts/bugs.py"):
+            if not (SKILLS / rel).exists():
+                self.skipTest(f"{rel} が入っていない")
+            dst = self.repo / ".claude/skills" / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(SKILLS / rel, dst)
+        self.write("docs/reports/bugs.md", self.LEDGER.format(state="未修正"))
+        self.git("init", "-q", "-b", "main")
+        self.commit("分かれ目")
+        self.git("remote", "add", "origin", "https://example.invalid/o/Moved.git")
+        self.git("checkout", "-q", "-b", "work")
+
+    def test_a_fixed_bug_without_the_closing_line_is_a_note_not_a_stop(self):
+        self.write("docs/reports/bugs.md", self.LEDGER.format(state="確認待ち"))
+        self.commit("FIX B-001: 並びを直す")
+        r, steps, stamp = self.precheck()
+        self.assertIn("fixes", steps, r.stdout + r.stderr)
+        self.assertIn("注意 Fixes: コミットメッセージに無い 1 件（Fixes #12）", steps["fixes"]["tail"])
+        self.assertTrue(steps["fixes"]["ok"])
+        self.assertTrue(stamp["ok"], r.stdout)
+        self.git("commit", "-q", "--allow-empty", "-m", "帳簿: 閉じる行を足す\n\nFixes #12")
+        r, steps, _ = self.precheck()
+        self.assertIn("足りない物は無い", steps["fixes"]["tail"])
 
 
 class CiLint(unittest.TestCase):

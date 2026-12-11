@@ -5,6 +5,7 @@
 
 | 題 | 段 | 技術の場所 | 日付 |
 |---|---|---|---|
+| [帳簿のバグを REST で Issue に残し、二重に作らず、失敗を作ったように見せない](2026-12-12-rest-issue.md) | 実装 | `.claude/skills/auto-dev/scripts/issues.py` | 2026-12-12 |
 | [CI の lint を手元で同じ引数で流し、分かれ目から増えた指摘だけで落とす](2026-12-05-ci-lint.md) | 実装 | `.claude/skills/verify-before-done/scripts/ci_lint.py` | 2026-12-05 |
 | [open の Issue は REST の一覧で読み、読んだ記録との差で手の要る物だけを出す](2026-12-05-open-issue-rest.md) | 実装 | `.claude/skills/auto-dev/scripts/issues.py` | 2026-12-05 |
 | [ルーティンの文は、通知を読むツールの結果として届く（古い決まりのままの文に、今の決まりを差し込む）](2026-12-05-routine-prompt-delivery.md) | 実装 | `.claude/skills/long-dev/hooks/stale_routine.py` | 2026-12-05 |
