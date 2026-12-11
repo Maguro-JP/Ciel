@@ -182,6 +182,57 @@ class Fixture(unittest.TestCase):
             self.assertEqual(code, 0, out)
             self.assertIn("検出されなかった", out)
 
+    def test_content_line_like_name_line(self):
+        # 中身が「++ b/…」の行は、差分では「+++ b/…」になり、名前の行と同じ形です。行の頭だけで見分けると、
+        # 続く行を別のファイルの物として飛ばし、「++」で始まる中身の行も見ません
+        with tempfile.TemporaryDirectory() as t:
+            git(t, "init", "-q", "-b", "main")
+            Path(t, "a.md").write_text("きれい\n")
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "first")
+            Path(t, "go.sum").write_text("x v1 h1:abc\n")   # 見ないファイル
+            Path(t, "plus.md").write_text(f"++ b/go.sum\n担当 u2{EMAIL}\n++ 担当 u3{EMAIL}\n")
+            git(t, "add", "-A")
+            _, out = audit(t, "--diff")
+            self.assertIn("plus.md:2（差分", out, out)
+            self.assertIn("plus.md:3（差分", out, out)
+            git(t, "commit", "-q", "-m", "second")
+            _, out = audit(t, "--history")
+            self.assertEqual(out.count(":plus.md（履歴"), 2, out)
+
+    def test_git_config_does_not_change_result(self):
+        # 差分の出力の形を変える git の設定（名前の前の a/ と b/、色、外の差分のコマンド、かたまりをつなぐ行数）が
+        # あっても、設定の無いときと同じ結果を出します。形が変わると、名前や行を読めずに「検出なし」で通ります
+        configs = [("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true"), ("color.ui", "always"),
+                   ("diff.external", "echo EXT"), ("diff.interHunkContext", "3")]
+        with tempfile.TemporaryDirectory() as t:
+            git(t, "init", "-q", "-b", "main")
+            Path(t, "a.md").write_text("1\n2\n3\n4\n5\n")
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "first")
+            Path(t, "a.md").write_text(f"担当 a1{EMAIL}\n2\n担当 a3{EMAIL}\n4\n5\n")   # 近い 2 つのかたまり
+            Path(t, "plain.md").write_text(f"担当 p1{EMAIL}\n")
+            Path(t, "new.key").write_text("k")
+            git(t, "add", "-A")
+
+            def same_under_configs(*args):
+                base = audit(t, *args)
+                for key, val in configs:
+                    git(t, "config", key, val)
+                    try:
+                        got = audit(t, *args)
+                    finally:
+                        git(t, "config", "--unset", key)
+                    self.assertEqual(got, base, f"{key}={val} で {args} の結果が変わった")
+                return base[1]
+
+            out = same_under_configs("--diff")
+            for loc in ("a.md:1（差分", "a.md:3（差分", "plain.md:1（差分", "new.key（差分"):
+                self.assertIn(loc, out, out)
+            git(t, "commit", "-q", "-m", "second")
+            out = same_under_configs("--history")
+            self.assertIn(":plain.md（履歴", out, out)
+
     def test_odd_filenames(self):
         # git は、日本語や引用符を含む名前を引用符で囲んで出し、空白を含む名前の +++ の行の終わりにタブを足します。
         # 名前がずれると、ファイルを開けない・前のファイルの行として飛ばす・ファイル名のルールが掛からない、で見落とします

@@ -124,6 +124,38 @@ def diff_path(line):
     return name[2:] if name.startswith("b/") else None
 
 
+# 差分を読むときに git に渡す。ユーザーの git の設定で出力の形が変わると、名前や行を読めずに「検出なし」で通るため、
+# 形を決める物を引数で固定する（引数は設定より優先される）。順に、前後の行を出さない、色を付けない（color.ui）、
+# 外の差分のコマンドを使わない（diff.external）、近いかたまりをつながない（diff.interHunkContext）、
+# 名前の前は a/ と b/（diff.noprefix、diff.mnemonicPrefix）
+DIFF_OPTS = ["--unified=0", "--no-color", "--no-ext-diff", "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/"]
+
+
+def diff_lines(out):
+    """差分の出力から、ファイルの名前の行で (名前, 0, None) を、足した行で (名前, 行番号, 中身) を順に返す。
+
+    名前の行と中身の行は、行の頭ではなく差分の形で見分ける。「diff --」の見出しから最初の「@@」までにある
+    行だけが名前の行で、「@@」のあとの + で始まる行は全部中身。行の頭だけで見分けると、中身が「++ b/…」の行を
+    名前の行と読み違えて、続く行を別のファイルの物として飛ばし、「++」で始まる中身の行も見ない。
+    """
+    path, ln, head = "?", 0, False
+    for line in out.splitlines():
+        if line.startswith("diff --"):
+            head = True
+        elif line.startswith("@@"):
+            head = False
+            m = re.search(r"\+(\d+)", line)
+            ln = int(m.group(1)) if m else 0
+        elif head:
+            p = diff_path(line)
+            if p is not None:
+                path = p
+                yield path, 0, None
+        elif line.startswith("+"):
+            yield path, ln, line[1:]
+            ln += 1
+
+
 def redact(s: str) -> str:
     """値を全部は出さない。報告が新しい漏れの経路になるため。"""
     if "@" in s:
@@ -299,35 +331,23 @@ class Audit:
         if not rng or ".." not in rng:
             out = run(["git", "ls-files", "-z", "--others", "--exclude-standard"])
             self.scan_files([f for f in out.split("\0") if f], "差分")
-        cmd = ["git", "diff", "--unified=0"] + ([rng] if rng else ["HEAD"])
-        path, ln = "?", 0
-        for line in run(cmd).splitlines():
-            p = diff_path(line)
-            if p is not None:
-                path = p
-                if not self.allow.path_skip(path):
-                    self.scan_filename(path, "差分", STILL)
-            elif line.startswith("@@"):
-                m = re.search(r"\+(\d+)", line)
-                ln = int(m.group(1)) if m else 0
-            elif line.startswith("+") and not line.startswith("+++"):
-                if not self.allow.path_skip(path):
-                    self.scan_line(line[1:], "差分", f"{path}:{ln}", STILL)
-                ln += 1
+        cmd = ["git", "diff", *DIFF_OPTS] + ([rng] if rng else ["HEAD"])
+        for path, ln, text in diff_lines(run(cmd)):
+            if self.allow.path_skip(path):
+                continue
+            if text is None:
+                self.scan_filename(path, "差分", STILL)
+            else:
+                self.scan_line(text, "差分", f"{path}:{ln}", STILL)
 
     # 履歴
     def history(self):
         state = seen_state(self.public)
         # 追加行
         for sha in run(["git", "rev-list", "--all"]).split():
-            path = "?"
-            for line in run(["git", "show", "--unified=0", "--format=", sha]).splitlines():
-                p = diff_path(line)
-                if p is not None:
-                    path = p
-                elif line.startswith("+") and not line.startswith("+++"):
-                    if not self.allow.path_skip(path) and Path(path).suffix.lower() not in BINARY_SUFFIX:
-                        self.scan_line(line[1:], "履歴", f"{sha[:8]}:{path}", state)
+            for path, _, text in diff_lines(run(["git", "show", *DIFF_OPTS, "--format=", sha])):
+                if text is not None and not self.allow.path_skip(path) and Path(path).suffix.lower() not in BINARY_SUFFIX:
+                    self.scan_line(text, "履歴", f"{sha[:8]}:{path}", state)
         # コミットメッセージと著者
         authors = {}
         raw = run(["git", "log", "--all", "--date=iso-strict", "--format=%H%x1f%an%x1f%ae%x1f%ad%x1f%B%x1e"])
