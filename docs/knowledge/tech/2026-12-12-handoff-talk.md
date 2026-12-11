@@ -16,7 +16,7 @@
 - ライセンスは、検索の結果に出た GitHub の表示で見た。LICENSE のファイルは開いていない（コードも文も写していない）。最後の更新の日付は、この環境から GitHub の API でほかのリポジトリを読めず、確かめていない
 - AGENTS.md（https://agents.md/ 、2026-12-12 に読んだ）: 「Create an AGENTS.md file at the root of the repository.」「AGENTS.md is just standard Markdown.」。読むツールとして、Codex、Jules、Cursor、Gemini CLI、GitHub Copilot の coding agent などが並ぶ
 - Codex の文書（https://learn.chatgpt.com/docs/agent-configuration/agents-md 、2026-12-12 に読んだ）: 「Codex reads AGENTS.md files before doing any work.」。根から今の場所までの AGENTS.md をつなげる
-- Claude Code の公式の文書「How Claude remembers your project」（https://code.claude.com/docs/en/memory 、2026-12-12 に読んだ）: 「By default, Claude reads AGENTS.md only when you have no CLAUDE.md in your working directory or above it.」（v2.1.277 から）
+- Claude Code の公式の文書「How Claude remembers your project」（https://code.claude.com/docs/en/memory 、2026-12-12 にページを直に開いて読んだ）: 「By default, Claude reads `AGENTS.md` only when you have no `CLAUDE.md` in your working directory or above it.」。表の行は「An `AGENTS.md` and a `CLAUDE.md` or `CLAUDE.local.md` in your working directory or above it | Your `CLAUDE.md` files only」。「Reading `AGENTS.md` directly requires Claude Code v2.1.277 or later.」。設定（Project instructions）で、両方を読む形にも変えられる。CLAUDE.md のあるリポジトリに AGENTS.md を足しても、デフォルトでは Claude Code の読む物は変わらない（実地では確かめていない）
 - Vercel の文書（https://vercel.com/docs/project-configuration/git-configuration 、2026-12-12 に読んだ）: `git.deploymentEnabled` を `false` にすると「To turn off automatic deployments for all branches」。ブランチごとに `{"dev": false}` とも書ける。push されたブランチの vercel.json が読まれるかは、この文書にも https://vercel.com/docs/git にも書かれていない（確かめていない）
 - GitHub の文書「Triggering a workflow」（https://docs.github.com/actions/using-workflows/triggering-a-workflow 、2026-12-12 に検索の結果で読んだ）: ワークフローは、イベントのコミットかブランチにある `.github/workflows` の物が使われる。`.github/workflows` の無いブランチへの push で動かない、と直に書いた文は見ていない（上の文からの読み。実地では確かめていない）
 - 動かして確かめた（git 2.43.0、2026-12-12）:
@@ -26,6 +26,10 @@
   - `git for-each-ref --format='%(ahead-behind:<コミット>)'` は、多くの参照の先に進んでいる数を 1 回で出す
   - squash マージされたブランチは、コミットが main に入らないので、先に進んでいる数では「入っていない」に見える。ブランチの変更を 1 つにまとめたコミットを `commit-tree` で作り、`git cherry <main> <そのコミット>` が `-` で始まれば、同じ差分が main にある。`git merge-tree --write-tree` は、あとで main が同じ所を変えていると衝突して、見分けられなかった
   - パスで clone すると、取っていないブランチの中身も手元に入る。`file://` の URL で `--single-branch` を付けると、そのブランチに要る物だけが来る
+  - `git cherry` の見分けは、squash のコミットの差分が、ブランチの変更を 1 つにまとめた差分とちょうど同じときだけ当たる。テストでは、squash のあとに main が同じファイルを変えていても当たった。このリポジトリの古い作業のブランチ 3 本は当たらなかった（浅い clone で、分かれた所が 3 本とも同じコミットに出た。分かれた所が浅い所の端にずれると、まとめた差分が変わる。原因は、ここまでしか確かめていない）
+  - 当たらなかったブランチでも、足した行が今の木に残っているかは数えられる（`git log -p --unified=0 <ブランチ> --not <main>` の + の行を、`<main>:<同じパス>` の行と突き合わせる。短い行は、どのファイルにもあるので数えない）
+  - content-audit の audit.py は、`--names` も環境変数も `~/.config/content-audit/names.txt` も無いと、「非公開の名前は検査していない」と出して、名前を見ない。新しいコンテナには、このファイルが無い
+  - この環境の `gh api repos/<owner>/<repo> --jq .private` は、セッションに付いているリポジトリには答え、付いていないリポジトリには 403 を返す
 
 ## 知識
 AI どうしの引き継ぎと連絡を、動いているプロセスの間の通信に載せると、止まった相手と、まだ始まっていない相手に届かない。
@@ -40,10 +44,15 @@ AI どうしの引き継ぎと連絡を、動いているプロセスの間の�
 - 途中で止まった AI は、引き継ぎを書けない。そのときに残るのは、main に入っていない作業のブランチなので、それを機械で数えて知らせる
 - 置き場の決まりは、ブランチの README に書く。ツールを持たない AI のツールも、git だけで参加できる。入口は、そのツールが最初に読むファイル（AGENTS.md）に置く
 
+- public のブランチに出た文は取り消せない。自由に書いた文は、非公開の名前の一覧を機械で作って検査し、当たった項目は項目ごと外す。一覧を作れないときは、文を載せず、数と機械の項目だけにする（検査できない物を、検査できたことにしない）
+- 入っていると確かめたブランチには、根拠つきのマークを置き場に置いて、数から外す。ブランチを消せない環境でも、同じ知らせを繰り返さない。マークは、付けたときの先頭にだけ効かせる（あとから足されたコミットを隠さない）
+
 使えない場合と限界:
 - push できない環境（権限が無い、プロキシがそのブランチへの push を通さない、オフライン）では、置き場は手元の参照にしか残らず、コンテナが替わると消える
 - 読んだ記録は手元にあるので、コンテナが替わると、期間の中の all 宛ての連絡がもう一度「読んでいない」に出る
-- public のリポジトリでは、置き場もだれでも読める。検査（secret-leak-check、content-audit）は形で見るので、非公開の名前の一覧が無い環境では、名前を見逃す
+- public のリポジトリでは、置き場もだれでも読める。機械で作る名前の一覧に入るのは、名前の一覧のファイルの行と、隣の clone の名前だけ。隣に clone の無い非公開のリポジトリの名前は、一覧に入らない（名前の一覧のファイルに書く）。人の名前や内部の決定は、形では見分けられない
+- 隣の clone の公開の範囲を読めないと、その名前は非公開かもしれない側に入る。普通の語と同じ名前の clone があると、その語のある項目が外れる
+- 足した行の割合は目安。行が残っていても、動きが同じとは限らない。無い行は、あとで変わった行か、入っていない直しで、機械では分けられない
 - 名乗りは、だれでも書ける。本人かどうかは分からない
 - 浅い clone では、先に進んでいるコミットの数が多めに出ることがある
 - squash マージの見分けは、ブランチの変更の全部が 1 つのコミットで main に入った場合と、マージしても木が変わらない場合に当たる。一部だけが入った物は「入っていない」に残る（中身を読んで分ける）
@@ -71,12 +80,20 @@ main に入っていない作業のブランチ（入力: リモート。出力:
 4. 名前が `claude/` で始まる物と、最後のコミットを書いた人が自分の物を残す
 5. 残った物ごとに、ブランチの変更を 1 つにまとめたコミットを作り、`git cherry` で同じ差分が main にあるかを見る。無ければ `merge-tree --write-tree` の木を main の木と比べる。どちらかが当たれば「中身は入っている」に分ける（時間を区切る）
 6. 手元に中身の無い物は、数えられなかった物として出す。頼まれたら（`--fetch`）、自分の名前空間の参照に取ってから数える
+載せてよい文かの検査（入力: 文、リポジトリ。出力: 当たった物の行）:
+1. リポジトリの公開の範囲を聞く（24 時間控える）。非公開と分かっていれば、秘密の検査だけを通す
+2. 名前の一覧を作る。名前の一覧のファイルの行と、隣の clone と会話に付いている作業の木のうち、非公開と答えた物・読めなかった物の名前（15 秒で区切り、24 時間控える）。自分のリポジトリの名前は外す
+3. ファイルが無く、隣の clone の答えも 1 つも無ければ、作れなかったとして、文を載せない・送らない
+4. 作れたら、一覧を一時のファイルにして content-audit の `--names` に渡し、検査を外すマークを外した文を通す。重大に当たった項目は、項目ごと外す
+
+数から外すマーク: `ack/<ブランチの名前のハッシュ>.md` に、ブランチ、そのときの先頭、だれが、いつ、根拠を書く。数えるときに、マークの先頭が今の先頭と同じブランチを外す
+
 費用: フックでは、取りに行くのが 1 回（5 秒で区切る）、一覧を聞くのが 1 回（4 秒で区切る）、数えるのが 2 秒まで。会話の記録は、終わりの 400KB だけを読む
 
 ## 技術
-- 場所: `.claude/skills/handoff-talk/scripts/htstore.py` の `publish`、`commit`、`build`、`restack`、`settle`、`fetch`、`push`、`messages`、`handoffs`、`check_text`、`whoami`
+- 場所: `.claude/skills/handoff-talk/scripts/htstore.py` の `publish`、`commit`、`build`、`restack`、`settle`、`fetch`、`push`、`messages`、`handoffs`、`check_text`、`whoami`、`private_names`、`text_guard`
 - 場所: `.claude/skills/handoff-talk/scripts/talk.py` の `send`、`read`、`open`、`reply`、`relay`、`sync`、`whoami`
-- 場所: `.claude/skills/handoff-talk/scripts/handoff.py` の `write`、`list`、`show`、`take`、`stranded`（数え方は `stranded`、squash マージの見分けは `content_in`）
+- 場所: `.claude/skills/handoff-talk/scripts/handoff.py` の `write`、`list`、`show`、`take`、`stranded`（数え方は `stranded`、squash マージの見分けは `content_in`、足した行の割合は `branch_check`、マークは `acks` と `cmd_ack`）
 - 場所: `.claude/skills/handoff-talk/scripts/agents_md.py`（AGENTS.md の、マークの付いた節）
 - 場所: `.claude/skills/handoff-talk/hooks/talk_start.py`（SessionStart）、`.claude/skills/handoff-talk/hooks/talk_prompt.py`（UserPromptSubmit）、`.claude/skills/handoff-talk/hooks/handoff_stop.py`（Stop）
 - 場所: `.claude/skills/handoff-talk/references/protocol.md`（専用のブランチの README.md にする決まり）
@@ -88,7 +105,8 @@ main に入っていない作業のブランチ（入力: リモート。出力:
 
 ## 実装
 - スキル handoff-talk を足した。auto-dev と long-dev のサイクルの最初と終わり、skill-upkeep の観察（`observe.py` の 2 つ目の表）、tidy と patrol のブランチの数え方、skill-sync の配布（AGENTS.md の節）につないだ
-- テストの出力: `9 passed`（test_htstore.py）、`6 passed`（test_talk.py）、`8 passed`（test_handoff.py）、`7 passed`（test_ht_hooks.py）、`4 passed`（test_agents_md.py）。1 本ずつ流した
+- テストの出力（CI と同じ形の `python3 -I <ファイル>` で 1 本ずつ）: `Ran 9 tests`（test_htstore.py）、`Ran 7 tests`（test_talk.py）、`Ran 12 tests`（test_handoff.py）、`Ran 7 tests`（test_ht_hooks.py）、`Ran 4 tests`（test_agents_md.py）。どれも `OK`
+- この環境で名前の一覧を作った（2026-12-12。名前は出さず、数だけを見た）: 隣の clone の全部に gh api の答えが返り、2.3 秒。2 回目は控えから 0.02 秒
 - フックの登録（`.claude/settings.json` とひな形）は、この作業ではしていない。本物のリモートの専用のブランチには push していない
 - 一時のリポジトリで手で動かした出力（bare のリポジトリと clone 2 つ）:
 

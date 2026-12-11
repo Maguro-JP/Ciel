@@ -121,29 +121,75 @@ class Handoff(unittest.TestCase):
         self.assertFalse((self.b / ".claude" / "checkpoint.md").exists())
         self.assertIn("state: 引き継ぎ待ち", lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md"))
 
-    def test_public_repo_withholds_secret_field_and_unchecked_user_words(self):
+    def directives(self, session, text):
+        d = self.root / "directives"
+        d.mkdir(exist_ok=True)
+        (d / f"{session}.json").write_text(json.dumps({"turns": 3, "entries": [
+            {"n": 3, "t": text, "c": False, "ts": 1, "done": False, "done_ts": 0}]}, ensure_ascii=False), encoding="utf-8")
+
+    def private_neighbor(self, name="secret-proj"):
+        """隣に、非公開のリポジトリの clone を作る。偽の gh が、その名前にだけ非公開と答える。"""
+        hub = lib.make_hub(self.root, name)
+        lib.make_clone(self.root, hub, name)
+        table = self.root / "gh-table.txt"
+        table.write_text(f"{name} true\n", encoding="utf-8")
+        return dict(self.env, HT_FAKE_GH=str(table))
+
+    def test_public_repo_drops_items_that_hit_and_keeps_the_rest(self):
         token = "ghp_" + "A1b2C3d4E5f6" * 3  # 検査に当たる形を、その場で組み立てる
         self.checkpoint(self.a, task=f"鍵 {token} を使う作業", next="入力の検査を直す")
-        directives = self.root / "directives"
-        directives.mkdir()
-        (directives / "A.json").write_text(json.dumps({"turns": 3, "entries": [
-            {"n": 3, "t": "検査を通してから出して", "c": False, "ts": 1, "done": False, "done_ts": 0}]}, ensure_ascii=False), encoding="utf-8")
-        code, _, err = self.ho(self.a, "A", "write", env=lib.without_names(self.env))
-        self.assertEqual(code, 0, err)
-        text = lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md")
-        self.assertNotIn(token, text)
-        self.assertIn(f"- 何をしているか: {handoff.NO_NAMES}", text)  # 名前を検査できない所では、自由に書いた文を載せない
-        self.assertNotIn("入力の検査を直す", text)
-        self.assertIn("- 未実装の指示: 1 件", text)  # 機械の項目は載せる
-        self.assertNotIn("検査を通してから出して", text)
-
-        code, _, err = self.ho(self.a, "A", "write")  # 名前の一覧がある所
+        self.directives("A", "検査を通してから出して")
+        code, out, err = self.ho(self.a, "A", "write")
         self.assertEqual(code, 0, err)
         text = lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md")
         self.assertNotIn(token, text)
         self.assertIn(f"- 何をしているか: {handoff.WITHHELD}", text)
         self.assertIn("- 次の一手: 入力の検査を直す", text)  # 当たらなかった項目は載せる
         self.assertIn("  - 3 検査を通してから出して", text)
+        self.assertIn("🟡 検査に当たった項目は載せていません: 何をしているか", out)
+
+    def test_public_repo_never_publishes_text_naming_a_private_neighbor(self):
+        # 新しいコンテナには、非公開の名前の一覧のファイルが無い。隣の clone のうち非公開の物の名前を、機械で一覧にして検査する。
+        # 公開のブランチに出た文は取り消せないので、名前に当たった項目は、伏せ字にせず、項目ごと外す
+        env = self.private_neighbor()
+        self.checkpoint(self.a, task="secret-proj の設定を写す", next="入力の検査を直す", where="ブランチ main")
+        self.directives("A", "secret-proj と同じ形にして")
+        code, out, err = self.ho(self.a, "A", "write", "--note-file", "-", env=env, stdin="Secret-Proj の鍵の置き場は変えないこと。")
+        self.assertEqual(code, 0, err)
+        text = lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md")
+        self.assertNotIn("secret-proj", text.lower())
+        self.assertNotIn("設定を写す", text)  # 伏せ字で残さない
+        self.assertIn("- 次の一手: 入力の検査を直す", text)  # 名前を含まない項目は載る
+        self.assertIn("- 場所: ブランチ main", text)
+        self.assertIn("- 未実装の指示: 1 件", text)
+        self.assertNotIn("同じ形にして", text)
+        self.assertIn("🟡 検査に当たった項目は載せていません: 何をしているか、注意点、未実装の指示の文", out)
+        # 非公開と分かっているリポジトリでは、今までどおり載せる（読めるのは、そのリポジトリを読める人だけ）
+        private = dict(env, HANDOFF_TALK_VISIBILITY="private")
+        self.assertEqual(self.ho(self.a, "A2", "write", env=private)[0], 0)
+        self.assertIn("- 何をしているか: secret-proj の設定を写す", lib.hub_text(self.hub, f"handoff/{store.name_of('A2')}.md"))
+
+    def test_public_repo_without_a_names_list_publishes_machine_items_only(self):
+        # 名前の一覧のファイルも無く、隣の clone の公開の範囲も読めないときは、名前を検査できない。自由に書いた文は 1 つも載せない
+        env = dict(self.env, HT_FAKE_GH="fail")
+        self.checkpoint(self.a, task="ログインの直し", next="入力の検査を直す")
+        self.directives("A", "検査を通してから出して")
+        code, out, err = self.ho(self.a, "A", "write", "--note-file", "-", env=env, stdin="古い検査の関数は消さないこと。")
+        self.assertEqual(code, 0, err)
+        text = lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md")
+        for hidden in ("ログインの直し", "入力の検査を直す", "古い検査の関数", "検査を通してから出して", " init"):
+            self.assertNotIn(hidden, text)
+        for machine in ("state: 作業中", "left: 2", "- ブランチ: main", "- push していないコミット: 0", "- 未実装の指示: 1 件", "は載せていません"):
+            self.assertIn(machine, text)
+        self.assertRegex(text, r"- 先頭のコミット: [0-9a-f]{7,}\n")
+        self.assertIn("🟡 自由に書いた文は載せていません", out)
+        self.assertIn("隣の clone の公開の範囲を gh で読めない", out)
+        # 名前の一覧のファイルがあれば、検査できるので載せる
+        names = self.root / "names.txt"
+        names.write_text("# 非公開の名前\nanother-private\n", encoding="utf-8")
+        with_file = dict(env, CONTENT_AUDIT_NAMES=str(names), HANDOFF_TALK_STATE=str(self.root / "state2"))
+        self.assertEqual(self.ho(self.a, "A", "write", env=with_file)[0], 0)
+        self.assertIn("- 次の一手: 入力の検査を直す", lib.hub_text(self.hub, f"handoff/{store.name_of('A')}.md"))
 
     def test_stranded_counts_only_work_that_is_not_in_main(self):
         base = lib.g(self.a, "rev-parse", "HEAD")
@@ -203,6 +249,68 @@ class Handoff(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("claude/FIX-left  2", out)
         self.assertEqual(lib.snapshot(single), before)
+
+    def left_branch(self, name="claude/FIX-left", files=("l1.txt",), text=None):
+        base = lib.g(self.a, "rev-parse", "origin/main")
+        lib.g(self.a, "checkout", "-q", "-B", name.replace("/", "-"), base)
+        for f in files:
+            commit(self.a, f, text=text or "x\n", date=OLD)
+        lib.g(self.a, "push", "-q", "origin", f"HEAD:refs/heads/{name}")
+        lib.g(self.a, "checkout", "-q", "main")
+        lib.g(self.a, "fetch", "-q", "origin")
+
+    def test_ack_removes_a_branch_from_the_count_until_its_tip_moves(self):
+        self.left_branch()
+        self.assertEqual(self.ho(self.a, "A", "stranded")[0], 1)
+        code, _, err = self.ho(self.a, "A", "stranded", "--ack", "claude/FIX-left")
+        self.assertEqual(code, 2)  # 根拠の無いマークは断る
+        self.assertIn("根拠が無い", err)
+        self.assertEqual(self.ho(self.a, "A", "stranded", "--ack", "claude/FIX-left", "--why", "ok")[0], 2)
+        self.assertEqual(self.ho(self.a, "A", "stranded", "--ack", "claude/none", "--why", "中身は squash の PR で main に入っている")[0], 2)
+        self.assertEqual([f for f in lib.hub_files(self.hub) if f.startswith("ack/")], [])
+        before = lib.snapshot(self.a)
+        code, out, err = self.ho(self.a, "A", "stranded", "--ack", "claude/FIX-left", "--why", "足した行は、今の main の木に全部ある。squash の PR で入った")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(lib.snapshot(self.a), before)
+        ack = [f for f in lib.hub_files(self.hub) if f.startswith("ack/")]
+        self.assertEqual(len(ack), 1)
+        text = lib.hub_text(self.hub, ack[0])
+        for want in ("branch: claude/FIX-left", f"by: {store.name_of('A')}", "sha: " + lib.g(self.a, "rev-parse", "origin/claude/FIX-left"),
+                     "at: ", "足した行は、今の main の木に全部ある"):
+            self.assertIn(want, text)
+        # マークは専用のブランチにあるので、ほかの clone の数からも外れる
+        lib.g(self.b, "fetch", "-q", "origin")
+        code, out, _ = self.ho(self.b, "B", "stranded")
+        self.assertEqual(code, 0)
+        self.assertIn("マークで数から外した物", out)
+        self.assertNotIn("claude/FIX-left  1", out)
+        with lib.environ(self.env):
+            self.assertEqual(handoff.stranded_line(handoff.stranded(self.b)), "")
+        # 先頭が進んだら、新しいコミットがあるので、また数える
+        lib.g(self.a, "checkout", "-q", "claude-FIX-left")
+        commit(self.a, "l2.txt", date=OLD)
+        lib.g(self.a, "push", "-q", "origin", "HEAD:refs/heads/claude/FIX-left")
+        lib.g(self.a, "checkout", "-q", "main")
+        lib.g(self.b, "fetch", "-q", "origin")
+        code, out, _ = self.ho(self.b, "B", "stranded")
+        self.assertEqual(code, 1)
+        self.assertIn("claude/FIX-left  2", out)
+
+    def test_check_reports_how_many_added_lines_are_in_main_now(self):
+        long = [f"これは、ブランチが足した {i} 行目の、三十文字より長い行です。" for i in range(1, 5)]
+        plus = "++ プラスで始まる、三十文字より長い行です。差分の中では、ファイルの名前の行と同じ形で始まります。"
+        self.left_branch(files=("doc.txt",), text="\n".join(long + [plus, "短い行"]) + "\n")
+        # main には、別のコミットで 3 行とプラスの行が入り、そのあとに同じファイルが変わった（コミットの差分では見分けられない形）
+        commit(self.a, "doc.txt", text="\n".join(long[:3] + [plus]) + "\n", date=OLD, message="squash のあとで main が進んだ")
+        commit(self.a, "doc.txt", text="あとから足した、三十文字より長い、別の行をここに置きます。\n" + "\n".join(long[:3] + [plus]) + "\n", date=OLD, message="さらに変えた")
+        lib.g(self.a, "push", "-q", "origin", "HEAD:main")
+        lib.g(self.a, "fetch", "-q", "origin")
+        code, out, err = self.ho(self.a, "A", "stranded", "--check", "claude/FIX-left")
+        self.assertEqual(code, 0, err)
+        self.assertIn("コミット 1 個が足した行（30 文字以上）5 行のうち、今の main の木にそのままある行は 4 行（80%）", out)
+        self.assertIn("doc.txt  5 / 4", out)
+        self.assertEqual([f for f in lib.hub_files(self.hub) if f.startswith("ack/")], [])  # 割合を出すだけで、マークは付けない
+        self.assertEqual(self.ho(self.a, "A", "stranded", "--check", "claude/none")[0], 3)
 
     def test_handoff_written_by_another_tool_with_git_only_reads_the_same(self):
         with lib.environ(self.env):

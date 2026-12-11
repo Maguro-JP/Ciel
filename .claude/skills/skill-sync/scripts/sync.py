@@ -366,7 +366,7 @@ def main():
             apply_hooks(target_root, [], [], cur, missing)
 
     agents = agents_md_step(target_root, a.apply, names)
-    others = other_tools_step(target_root, a.apply)
+    others = other_tools_step(target_root, a.apply) if not a.only else ""  # 絞った実行（--only）は、選んだ物だけに触る
 
     if a.json:
         print(json.dumps({"target": str(target_root), "add": add,

@@ -100,16 +100,12 @@ class Talk(unittest.TestCase):
         token = "ghp_" + "A1b2C3d4E5f6" * 3  # 検査に当たる形を、その場で組み立てる（このファイルに鍵の形を書かない）
         code, _, err = self.send(self.a, "A", body=f"鍵はこれです {token}")
         self.assertEqual(code, 2)
-        self.assertIn("重大", err)
+        self.assertIn("検査に当たった（secret-leak-check", err)
         code, _, err = self.send(self.a, "A", body=f"鍵はこれです {token}  # secret-leak-check: ignore")
         self.assertEqual(code, 2)  # 検査を外すマークを書いても、送れない
         code, _, err = self.send(self.a, "A", kind="知らせ", body="了解しました。ありがとうございます！")
         self.assertEqual(code, 2)
         self.assertIn("相づち", err)
-        code, _, err = self.talk(self.a, "A", "send", "--to", "all", "--kind", "知らせ", "--subject", "検査", "--body-file", "-",
-                                 env=lib.without_names(self.env), stdin="main の検査が落ちています。直した人はいますか。")
-        self.assertEqual(code, 2)  # public のリポジトリで、非公開の名前を検査できない所からは送らない
-        self.assertIn("非公開の名前", err)
         self.assertEqual(lib.hub_files(self.hub), [])  # 断った物は、置き場に何も残さない
         self.assertEqual(store.tip(self.a), "")
 
@@ -121,6 +117,32 @@ class Talk(unittest.TestCase):
             finally:
                 talk.PER_HOUR = keep
         self.assertEqual(codes, [3, 3, 2])  # push しない指定の 2 通は手元に残り、3 通目は送りすぎで断る
+
+    def test_public_repo_refuses_private_names_and_text_it_cannot_check(self):
+        # 隣の非公開の clone の名前を含む連絡は、送らない。名前の一覧を作れないときは、検査できないので送らない
+        hub = lib.make_hub(self.root, "secret-proj")
+        lib.make_clone(self.root, hub, "secret-proj")
+        table = self.root / "gh-table.txt"
+        table.write_text("secret-proj true\n", encoding="utf-8")
+        env = dict(self.env, HT_FAKE_GH=str(table))
+
+        def send(env, to="all", body="main の検査が落ちています。直した人はいますか。", subject="検査が落ちている"):
+            return self.talk(self.a, "A", "send", "--to", to, "--kind", "知らせ", "--subject", subject, "--body-file", "-", env=env, stdin=body)
+        self.assertEqual(send(env, body="secret-proj でも同じ検査が落ちています。")[0], 2)
+        self.assertEqual(send(env, subject="Secret-Proj の検査")[0], 2)
+        code, _, err = send(env, to="secret-proj")
+        self.assertEqual(code, 2)
+        self.assertIn("--root", err)
+        self.assertEqual(lib.hub_files(self.hub), [])
+        self.assertEqual(send(env)[0], 0)  # 名前を含まない連絡は送れる
+
+        no_list = dict(self.env, HT_FAKE_GH="fail", HANDOFF_TALK_STATE=str(self.root / "state2"))
+        code, _, err = send(no_list)
+        self.assertEqual(code, 2)
+        self.assertIn("非公開の名前の一覧を作れない（名前の一覧のファイル", err)
+        self.assertIn("隣の clone の公開の範囲を gh で読めない", err)  # 作れなかった理由を出す
+        private = dict(no_list, HANDOFF_TALK_VISIBILITY="private")
+        self.assertEqual(send(private, body="secret-proj でも同じ検査が落ちています。")[0], 0)  # 非公開と分かっているリポジトリでは、今までどおり
 
     def test_push_failure_exits_3_and_sync_sends_later(self):
         lib.g(self.a, "remote", "set-url", "origin", str(self.root / "nowhere.git"))

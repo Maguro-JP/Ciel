@@ -48,22 +48,40 @@ def seed(repo: Path, text: str = "x\n") -> None:
     g(repo, "push", "-q", "origin", "HEAD:main")
 
 
+FAKE_GH = """#!/usr/bin/env python3
+# 偽の gh。「gh api repos/<owner>/<repo> --jq .private」にだけ答える。本物の GitHub には聞かない。
+# 答えは、環境変数 HT_FAKE_GH のファイルの「<リポジトリの名前> true|false」の行から取る。行の無い名前は false（公開）。
+# HT_FAKE_GH が fail なら、読めなかったことにする（終了コード 1）。
+import os, sys
+spec = os.environ.get("HT_FAKE_GH", "")
+if spec == "fail" or len(sys.argv) < 3 or sys.argv[1] != "api" or not sys.argv[2].startswith("repos/"):
+    sys.exit(1)
+table = {}
+if spec and os.path.isfile(spec):
+    for line in open(spec, encoding="utf-8"):
+        parts = line.split()
+        if len(parts) == 2:
+            table[parts[0]] = parts[1]
+print(table.get(sys.argv[2].rsplit("/", 1)[-1], "false"))
+"""
+
+
 def env_for(root: Path, **extra) -> dict:
-    e = {k: v for k, v in os.environ.items() if not k.startswith(("HANDOFF_TALK_", "CLAUDE_CODE_SESSION", "CONTENT_AUDIT"))}
+    """テストの環境変数。手元の記録とホームを一時のディレクトリに向け、gh を偽の物にする
+    （隣の clone の公開の範囲を聞く処理が、本物の GitHub に聞かないため。デフォルトでは、隣の clone は全部、公開と答える）。"""
+    e = {k: v for k, v in os.environ.items() if not k.startswith(("HANDOFF_TALK_", "CLAUDE_CODE_SESSION", "CONTENT_AUDIT", "HT_FAKE_", "CLAUDE_ADDITIONAL_"))}
+    bin_dir = root / "fake-bin"
+    bin_dir.mkdir(exist_ok=True)
+    gh = bin_dir / "gh"
+    if not gh.exists():
+        gh.write_text(FAKE_GH, encoding="utf-8")
+        gh.chmod(0o755)
     e.update({"HANDOFF_TALK_STATE": str(root / "state"), "HANDOFF_TALK_VISIBILITY": "public", "HOME": str(root / "home"),
               "CLAUDE_GATES_STATE": str(root / "gates"), "FOLLOW_INSTRUCTIONS_STATE": str(root / "directives"),
-              "PYTHONIOENCODING": "utf-8"})
+              "PYTHONIOENCODING": "utf-8", "PATH": str(bin_dir) + os.pathsep + e.get("PATH", "")})
     (root / "home").mkdir(exist_ok=True)
-    names = root / "names.txt"  # 非公開の名前の一覧。無い所では、public のリポジトリに自由な文を出さない（その道は without_names で確かめる）
-    names.write_text("zz-private-example\n", encoding="utf-8")
-    e["CONTENT_AUDIT_NAMES"] = str(names)
     e.update({k: str(v) for k, v in extra.items()})
     return e
-
-
-def without_names(env: dict) -> dict:
-    """非公開の名前の一覧が無いコンテナの環境（新しいコンテナは、こうなっている）。"""
-    return {k: v for k, v in env.items() if k != "CONTENT_AUDIT_NAMES"}
 
 
 def run(script: str, repo: Path, session: str, *args, env: dict, stdin: str = ""):

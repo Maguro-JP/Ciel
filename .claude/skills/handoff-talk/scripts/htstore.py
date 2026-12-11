@@ -22,9 +22,10 @@
   HANDOFF_TALK_STATE=dir         手元の記録の置き場（デフォルトは ~/.claude/state/handoff-talk）
   HANDOFF_TALK_REMOTE=name       使うリモート（デフォルトは origin。無ければ最初のリモート）
   HANDOFF_TALK_VISIBILITY=...    public か private（リポジトリの公開の範囲を API に聞かずに決める）
+  CONTENT_AUDIT_NAMES=file       非公開の名前の一覧（content-audit と同じ。無ければ ~/.config/content-audit/names.txt）
   HANDOFF_TALK_OFF=1             フックを止める（コマンドは動く）
   CLAUDE_GATES_STATE=dir         フックの差し戻しの記録（rejects.jsonl）の置き場
-外に送るのは、そのリポジトリのリモートへの fetch と push、公開の範囲を聞く gh api だけ。
+外に送るのは、そのリポジトリのリモートへの fetch と push、公開の範囲を聞く gh api（自分と、隣の clone）だけ。
 """
 
 import hashlib
@@ -47,6 +48,8 @@ HEADS_REF = "refs/handoff-talk/heads/"
 RETRIES = 4            # push が先を越されたときに、取り直してやり直す回数
 NET_SECONDS = 20       # コマンドが fetch と push を待つ秒数（私の推測）
 LOCK_SECONDS = 15      # 同じ clone のほかの処理が置き場を使い終えるのを待つ秒数（私の推測）
+NAMES_SECONDS = 15     # 隣の clone の公開の範囲を聞くのに使う秒数（私の推測）
+NAMES_KEEP = 24 * 3600  # 聞いた結果を手元に控える秒数
 JST = timezone(timedelta(hours=9))  # 日本時間に夏時間は無いので、固定の差で足りる
 SKILLS = Path(__file__).resolve().parents[2]
 
@@ -331,26 +334,132 @@ def visibility(root) -> str:
     return v
 
 
+def main_root(root) -> Path:
+    """worktree でも、元のリポジトリの根を返す（隣の clone は、元のリポジトリの隣にある）。"""
+    rc, common, _ = git(root, "rev-parse", "--git-common-dir", timeout=10)
+    base = Path(common.strip()) if rc == 0 and common.strip() else Path(root) / ".git"
+    if not base.is_absolute():
+        base = Path(root) / base
+    base = base.resolve()
+    return base.parent if base.name == ".git" else Path(root).resolve()
+
+
+def neighbor_repos(root) -> list:
+    """作業の木の隣にある clone（同じ親のディレクトリの下の git のリポジトリ）と、会話に付いている作業の木。自分自身は入れない。"""
+    me = {Path(root).resolve(), main_root(root)}
+    found = []
+    for base in sorted({p.parent for p in me}):
+        try:
+            found += [p for p in sorted(base.iterdir()) if p.is_dir() and (p / ".git").exists()]
+        except OSError:
+            continue
+    for extra in (os.environ.get("CLAUDE_ADDITIONAL_DIRECTORIES") or "").split(os.pathsep):
+        if extra.strip() and (Path(extra.strip()) / ".git").exists():
+            found.append(Path(extra.strip()))
+    out, seen = [], set()
+    for p in found:
+        r = p.resolve()
+        if r in me or r in seen or main_root(r) in me:
+            continue
+        seen.add(r)
+        out.append(r)
+    return out
+
+
+def ask_private(slug: str):
+    """そのリポジトリが非公開か。True、False、分からなければ None。"""
+    try:
+        r = subprocess.run(["gh", "api", f"repos/{slug}", "--jq", ".private"], capture_output=True, text=True, timeout=6)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {"true": True, "false": False}.get(r.stdout.strip()) if r.returncode == 0 else None
+
+
+def names_files() -> list:
+    cands = [os.environ.get("CONTENT_AUDIT_NAMES"), str(Path.home() / ".config" / "content-audit" / "names.txt")]
+    return [Path(c).expanduser() for c in cands if c and Path(c).expanduser().is_file()]
+
+
+def private_names(root) -> dict:
+    """非公開のリポジトリの名前の一覧を、機械で作る。公開のブランチに出た文は取り消せないので、載せる前に、この一覧で検査する。
+    材料は 2 つ。(1) content-audit の名前の一覧（環境変数 CONTENT_AUDIT_NAMES のファイルと ~/.config/content-audit/names.txt）。
+    (2) 隣の clone と、会話に付いている作業の木のうち、gh api が非公開と答えた物の名前。公開の範囲を読めなかった clone の名前も、
+    非公開かもしれない側に入れる。(2) は NAMES_SECONDS 秒で区切って聞き、結果を 24 時間手元に控える。
+    戻り値: {"made": 作れたか, "names": 名前, "why": 作れなかった理由}。作れたと言うのは、(1) のファイルがあるか、
+    (2) で 1 つでも答えが返ったとき。隣の clone が 1 つも無く、(1) も無いときは、確かめる材料が無いので、作れなかった側にする（私の推測）。"""
+    own = {repo_slug(root).lower(), repo_name(root).lower(), Path(root).resolve().name.lower(), main_root(root).name.lower()} - {""}
+    names, made, why = [], False, []
+    files = names_files()
+    for f in files:
+        try:
+            names += [l.strip() for l in f.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip() and not l.strip().startswith("#")]
+            made = True
+        except OSError:
+            continue
+    if not files:
+        why.append("名前の一覧のファイル（~/.config/content-audit/names.txt）が無い")
+
+    path = state_dir() / repo_key(root) / "names.json"
+    cached = load_json(path)
+    fresh = now() - float(cached.get("ts") or 0) < (NAMES_KEEP if cached.get("answered") else 600)
+    if not (fresh and isinstance(cached.get("names"), list)):
+        repos = neighbor_repos(root)
+        cached = {"ts": now(), "names": [], "asked": len(repos), "answered": 0}
+        end = time.time() + NAMES_SECONDS
+        slugs = {p: repo_slug(p) for p in repos}
+
+        def ask(p):
+            if not slugs[p] or time.time() > end:
+                return p, None
+            return p, ask_private(slugs[p])
+        if repos:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                answers = list(pool.map(ask, repos))
+            for p, private in answers:
+                if private is not None:
+                    cached["answered"] += 1
+                if private is False:
+                    continue
+                # 非公開と、公開の範囲を読めなかった物。名前と owner/name の両方を入れる
+                cached["names"] += [n for n in {p.name, repo_name(p), slugs[p]} if n]
+        save_json(path, cached)
+    if cached.get("answered"):
+        made = True
+    elif not cached.get("asked"):
+        why.append("隣に clone が無い")
+    else:
+        why.append("隣の clone の公開の範囲を gh で読めない")
+    names += [n for n in cached.get("names") or [] if isinstance(n, str)]
+    names = sorted({n for n in names if n.lower() not in own})
+    return {"made": made, "names": names, "why": "" if made else "、".join(why)}
+
+
 IGNORE_MARKS = re.compile(r"(?:secret-leak-check|content-audit): ?ignore")
 COUNT = re.compile(r"重大\s*(\d+)\s*/\s*注意\s*(\d+)")
 
 
-def check_text(text: str, audit: bool = True) -> dict:
+def check_text(text: str, audit: bool = True, names=None) -> dict:
     """送る文を、secret-leak-check と content-audit のスクリプトに通す。
     戻り値は {"high": 重大の行, "medium": 注意の数, "names": 非公開の名前を検査できたか, "missing": 無かったスクリプト}。
+    names（private_names の一覧）を渡すと、一時のファイルにして content-audit の --names に渡す（リポジトリの中には置かない）。
     検査を外すマークは、送る文からは外して検査する（マークを書けば何でも送れる形にしない）。"""
     out = {"high": [], "medium": 0, "names": False, "missing": []}
-    scripts = [("secret-leak-check", SKILLS / "secret-leak-check" / "scripts" / "scan.py")]
-    if audit:
-        scripts.append(("content-audit", SKILLS / "content-audit" / "scripts" / "audit.py"))
-    with tempfile.TemporaryDirectory(prefix="handoff-talk-check-") as d:
+    scripts = [("secret-leak-check", SKILLS / "secret-leak-check" / "scripts" / "scan.py", [])]
+    with tempfile.TemporaryDirectory(prefix="handoff-talk-check-") as d, tempfile.TemporaryDirectory(prefix="handoff-talk-names-") as nd:
+        if audit:
+            extra = []
+            if names is not None:  # 検査する文と同じ場所に置くと、名前の一覧そのものが検査に当たる
+                (Path(nd) / "names.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+                extra = ["--names", str(Path(nd) / "names.txt")]
+            scripts.append(("content-audit", SKILLS / "content-audit" / "scripts" / "audit.py", extra))
         (Path(d) / "message.md").write_text(IGNORE_MARKS.sub("", text), encoding="utf-8")
-        for label, script in scripts:
+        for label, script, extra in scripts:
             if not script.is_file():
                 out["missing"].append(label)
                 continue
             try:
-                r = subprocess.run([sys.executable, str(script), "--tree"], cwd=d, capture_output=True, text=True, timeout=30)
+                r = subprocess.run([sys.executable, str(script), "--tree", *extra], cwd=d, capture_output=True, text=True, timeout=30)
             except (OSError, subprocess.SubprocessError) as x:
                 out["missing"].append(f"{label}（動かない: {str(x)[:60]}）")
                 continue
@@ -369,6 +478,18 @@ def check_text(text: str, audit: bool = True) -> dict:
             if label == "content-audit" and "非公開の名前は検査していない" not in r.stdout:
                 out["names"] = True
     return out
+
+
+def text_guard(root, strict: bool):
+    """載せてよい文かを見る関数を返す。(見る関数, 名前の一覧を作れなかった理由)。strict は、public か、公開の範囲が分からないリポジトリ。
+    strict では、名前の一覧を作れなければ、どの文も載せない。作れたら、その一覧と重大の検査に当たらなかった文だけを載せる。
+    非公開と分かっているリポジトリでは、秘密の検査だけを通す。見る関数は、当たった物の行（無ければ空の list）を返す。"""
+    if not strict:
+        return (lambda text: (lambda c: c["high"] + c["missing"])(check_text(text, audit=False))), ""
+    info = private_names(root)
+    if not info["made"]:
+        return (lambda text: ["非公開の名前の一覧を作れない"]), info["why"]
+    return (lambda text: (lambda c: c["high"] + c["missing"])(check_text(text, audit=True, names=info["names"]))), ""
 
 
 # ---- 読む ----------------------------------------------------------------
