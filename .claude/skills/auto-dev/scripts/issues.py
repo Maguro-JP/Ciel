@@ -14,7 +14,9 @@
   issues.py file <B-NNN> [--dry-run]       帳簿のその節の Issue を作り、節の「Issue」の欄に番号を書く
   issues.py file --all [--dry-run]         帳簿の、直していない（修正済みでも対象外でもない）節のうち、Issue の無い物を全部。1 回に作るのは 20 件まで
   issues.py fixes [--base REF] [--check]   帳簿で状態が確認待ちか修正済みに進んだ節の `Fixes #N` を 1 行ずつ出す（PR の本文に入れる行）。
-                                           --check は、コミットメッセージに無い物を 1 行で知らせる（precheck の注意。ネットワークは使わない）
+                                           入れ物の Issue（項目の形の節と、タイトルが「（自動）」で終わる Issue）は、閉じる語の無い `Refs #N（項目）` で出す。
+                                           もう閉じている Issue は出さない。入れ物と状態は API で読み、読めないときは出して、読めなかったことを 1 行で知らせる。
+                                           --check は、コミットメッセージに無い物を 1 行で知らせる（precheck の注意）
   どれも --root DIR（リポジトリの根。デフォルトは git の根）と --repo owner/repo（デフォルトは origin の URL から）を付けられる
 
 種類は機械で決める。入れ物（タイトルが「（自動）」で終わる。本文とコメントに項目が並ぶ）、バグ（ラベル、タイトルのマークと語、本文の見出し、帳簿の節）、そのほか（依頼・アイデア）。
@@ -52,6 +54,7 @@ Issue が切られている記録を信じる日数（7 日）も私の推測。
 
 環境変数:
   AUTO_DEV_STATE=dir       読んだ記録の置き場
+  ISSUES_OFFLINE=1         fixes が API を読まない（帳簿と git だけで出す。テストと、ネットワークの無い場所）
   ISSUES_FILE_PAUSE=秒     file が作る間（デフォルトは 2。テストで 0 にする）
 """
 
@@ -107,8 +110,9 @@ BODY_HEAD = (re.compile(rf"(?im)^[ \t]{{0,3}}#{{1,6}}[ \t]*{_HEAD}[ \t#]*$"),
              re.compile(rf"(?im)^[ \t]{{0,3}}(?:\*\*|__)[ \t]*{_HEAD}[ \t]*[:：]?[ \t]*(?:\*\*|__)[ \t]*[:：]?[ \t]*$"),
              re.compile(rf"(?im)^[ \t]{{0,3}}{_HEAD}[ \t]*[:：]"),
              re.compile(rf"(?im)^[ \t]{{0,3}}(?:\*\*|__)[ \t]*{_HEAD}[ \t]*(?:[:：][ \t]*(?:\*\*|__)|(?:\*\*|__)[ \t]*[:：])"))
-# 帳簿の「知った所」の形。入れ物の項目は「Issue #103 の 2」のように、数字で始まる番号を続ける（「Issue #102 の報告」は、Issue そのものを指す）
-LEDGER_REF = re.compile(r"Issue\s*#(\d+)(?:\s*の\s*(\d[^\s、。,，)）]*))?", re.I)
+# 帳簿の「知った所」の形。入れ物の項目は「Issue #103 の 2」「Issue #103 の B2」のように、英数字で始まる番号を続ける（「Issue #102 の報告」は、Issue そのものを指す）。
+# bug-first の bugs.py の ISSUE_REF と同じ形にする（片方だけが項目を Issue そのものと読むと、閉じる行が入れ物ごと閉じる）
+LEDGER_REF = re.compile(r"Issue\s*#(\d+)(?:\s*の\s*([A-Za-z0-9][A-Za-z0-9_.-]*))?", re.I)
 CLOSED_STATES = ("修正済み", "対象外")
 
 # ---- file（帳簿の節から Issue を作る）の値 ----
@@ -868,22 +872,43 @@ def fork_point(root: Path, base: str):
     return None
 
 
-def fix_numbers(root: Path, bugs, since: str) -> list:
-    """分かれ目のあとに、状態が確認待ちか修正済みに進んだ節の Issue の番号。入れ物の項目（閉じられない）は出さない。
+def fix_numbers(root: Path, bugs, since: str) -> tuple:
+    """分かれ目のあとに、状態が確認待ちか修正済みに進んだ節の Issue。(閉じる番号の列, 入れ物の項目 {番号: [項目]})。
+    入れ物の項目（「知った所」が `Issue #N の <項目>`）は、閉じる側に入れない。閉じると、ほかの項目ごと入れ物が閉じる。
     同じ Issue を指す節がほかにもあり、それが直っていないうちは出さない（1 件を直した PR が、残りごと閉じないように）。"""
     code, old = _git(root, "show", f"{since}:{str(bugs.FILE).replace(os.sep, '/')}")
     before = {b["id"]: b for b in bugs.parse(old)} if code == 0 else {}  # 分かれ目に帳簿が無ければ、全部の節が新しい
     now = bugs.load(root)
-    out = []
+    out, items = [], {}
     for b in now:
         number, item = bugs.issue_of(b)
         was = before.get(b["id"], {}).get("状態", "")
-        if not number or item or not b["状態"].startswith(PROGRESSED) or was.startswith(PROGRESSED):
+        if not number or not b["状態"].startswith(PROGRESSED) or was.startswith(PROGRESSED):
+            continue
+        if item:
+            items.setdefault(number, []).append(item)
             continue
         shared = [x for x in now if x is not b and bugs.issue_of(x) == (number, "")]
         if all(not bugs.is_open(x) or x["状態"].startswith(PROGRESSED) for x in shared):
             out.append(number)
-    return sorted(set(out))
+    return sorted(set(out)), items
+
+
+def issue_facts(repo: str, numbers: list) -> tuple:
+    """Issue ごとの (閉じているか, 入れ物か) を API で読む。({番号: (closed, container)}, 読めなかった理由)。
+    読めなかったら、そこで止める（同じ失敗を、番号の数だけ繰り返さない）。読めなかった番号は、答えに入らない。"""
+    facts = {}
+    if not repo or os.environ.get("ISSUES_OFFLINE") == "1":
+        return facts, "API を読んでいない"
+    for n in numbers:
+        try:
+            it = gh_api(f"repos/{repo}/issues/{n}", timeout=20)
+        except Unreadable as e:
+            return facts, str(e)
+        if not isinstance(it, dict):
+            return facts, f"#{n} の出力が Issue の形ではない"
+        facts[n] = (it.get("state") == "closed", bool(CONTAINER.search(str(it.get("title") or "").strip())))
+    return facts, ""
 
 
 def cmd_fixes(a, root: Path, repo: str) -> int:
@@ -895,20 +920,36 @@ def cmd_fixes(a, root: Path, repo: str) -> int:
     if since is None:
         print("Fixes: 見ていない（分かれ目のコミットが分からない。--base <ref> で渡す）")
         return 0
-    numbers = fix_numbers(root, bugs, since)
+    numbers, items = fix_numbers(root, bugs, since)
+    facts, why = issue_facts(repo, numbers) if numbers else ({}, "")
+    closed = [n for n in numbers if facts.get(n, (False, False))[0]]
+    for n in numbers:
+        if n not in closed and facts.get(n, (False, False))[1]:
+            items.setdefault(n, [])  # 項目の形でなくても、入れ物の Issue（タイトルが「（自動）」で終わる）は閉じない
+    numbers = [n for n in numbers if n not in closed and n not in items]
+    unread = [n for n in numbers if n not in facts]
+    note = (f"Issue の状態を読めなかった（{why[:100]}）。もう閉じている Issue と入れ物の Issue を見分けずに出した: {'、'.join(f'#{n}' for n in unread)}"
+            if unread else "")
     if not a.check:
         for n in numbers:
             print(f"Fixes #{n}")
-        if not numbers:
-            print("帳簿で状態が確認待ちか修正済みに進んだ、Issue のある節はありません", file=sys.stderr)
+        for n in sorted(items):
+            print(f"Refs #{n}" + (f"（{'、'.join(dict.fromkeys(items[n]))}）" if items[n] else ""))  # 閉じる語を付けない。入れ物は閉じない
+        if note:
+            print(note, file=sys.stderr)
+        if not numbers and not items:
+            print("帳簿で状態が確認待ちか修正済みに進んだ、Issue のある節はありません" + (f"（もう閉じている Issue: {'、'.join(f'#{n}' for n in closed)}）" if closed else ""),
+                  file=sys.stderr)
         return 0
     code, msgs = _git(root, "log", f"{since}..HEAD", "--format=%B")
     have = {int(n) for n in CLOSES.findall(msgs)} if code == 0 else set()
     lack = [n for n in numbers if n not in have]
+    if note:
+        print(note)  # precheck は最後の行を写すので、数の行より前に出す
     if lack:
         print(f"注意 Fixes: コミットメッセージに無い {len(lack)} 件（{'、'.join(f'Fixes #{n}' for n in lack)}）。PR の本文に入れる（issues.py fixes が行を出す）")
     else:
-        print(f"Fixes: 足りない物は無い（状態が進んだ、Issue のある節 {len(numbers)} 件）")
+        print(f"Fixes: 足りない物は無い（状態が進んだ、閉じる Issue のある節 {len(numbers)} 件）")
     return 0
 
 
@@ -938,7 +979,11 @@ def main(argv=None) -> int:
     root = root_of(a.root)
     repo = ""
     if a.cmd == "fixes":
-        return cmd_fixes(a, root, repo)  # 帳簿と git だけを見る。GitHub のリポジトリが分からない場所でも動く
+        try:
+            repo = repo_of(a.repo, root)
+        except Unreadable:
+            repo = ""  # GitHub のリポジトリが分からない場所でも、帳簿と git だけで出す
+        return cmd_fixes(a, root, repo)
     try:
         repo = repo_of(a.repo, root)
         return cmds[a.cmd][1](a, root, repo)

@@ -128,6 +128,8 @@ class IssueField(Base):
     def test_issue_of_reads_the_field_first_then_the_source(self):
         for b, want in (({"Issue": "#12", "知った所": "Issue #5"}, (12, "")), ({"Issue": "", "知った所": "Issue #102 の報告"}, (102, "")),
                         ({"Issue": "", "知った所": "Issue #103 の 2"}, (103, "2")),  # 入れ物の項目。Issue はあるが、項目だけは閉じられない
+                        # 項目の番号は、英字で始まることがある。Issue そのものと読むと、直したときの Fixes #103 が入れ物ごと閉じる
+                        ({"Issue": "", "知った所": "Issue #103 の B2"}, (103, "B2")), ({"Issue": "", "知った所": "Issue #103 の S-outside"}, (103, "S-outside")),
                         ({"Issue": "", "知った所": "ユーザーの発言"}, (0, "")), ({}, (0, ""))):
             self.assertEqual(bugs.issue_of(b), want, b)
 

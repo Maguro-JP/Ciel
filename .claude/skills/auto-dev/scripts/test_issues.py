@@ -10,7 +10,8 @@
   - 7 日より古い、ほかの人やボットが出した PR だけを、2 つ目の表に出す
   - file が、帳簿の節から Issue を作って番号を節に書く。同じ番号のタイトルの Issue があれば作らない。作れなかったことを、作ったように見せない。
     タイトルと本文に重大（鍵、メール、名前入りのパス）がある節は出さない。自分で作った Issue を、list と ledger が帳簿に写し直さない
-  - fixes が、状態の進んだ節の Fixes #N だけを出す
+  - fixes が、状態の進んだ節の Fixes #N だけを出す。入れ物の Issue（項目の形の節、タイトルが「（自動）」で終わる Issue）と、
+    もう閉じている Issue には、閉じる行を出さない（入れ物を閉じると、ほかの項目ごと閉じる）
 偽の gh は、POST を受けると Issue を 1 件足して、受けたタイトル・本文・ラベルを控える（本物の GitHub には何も作らない）。
 """
 
@@ -77,7 +78,10 @@ m = re.fullmatch(r"repos/o/r/issues(?:/(\d+)(/comments)?)?", u.path)
 if not m:
     fail("gh: Not Found (HTTP 404)")
 if m.group(1) and not m.group(2):
-    print(json.dumps(next(i for i in d["items"] if str(i["number"]) == m.group(1))))
+    one = [i for i in d["items"] + d.get("closed", []) if str(i["number"]) == m.group(1)]
+    if not one:
+        fail("gh: Not Found (HTTP 404)")
+    print(json.dumps(one[0]))
     sys.exit(0)
 if not m.group(1):
     rows = d["items"] + (d.get("closed", []) if q.get("state") == ["all"] else [])
@@ -607,24 +611,64 @@ class Fixes(FileBase):
         self.git("commit", "-q", "-m", "base")
         self.git("switch", "-q", "-c", "work")
 
-    def fixes(self, *args):
-        code, out, _ = self.run_issues("fixes", "--base", "main", *args, repo=())
+    def fixes(self, *args, repo=()):
+        """repo が空なら、origin の無い場所なので API を読まない（帳簿と git だけ）。("--repo", "o/r") を渡すと、偽の gh を読む。"""
+        code, out, err = self.run_issues("fixes", "--base", "main", *args, repo=repo)
+        self.err = err
         return code, out.strip()
 
     def test_lines_for_sections_that_moved_forward(self):
         self.assertEqual(self.fixes(), (0, ""))
         self.bugs.set_fields(self.root, "B-027", {"状態": "確認待ち"})   # 知った所が Issue #102
-        self.bugs.set_fields(self.root, "B-028", {"状態": "修正済み"})   # 入れ物の項目（Issue #103 の 2）。項目だけは閉じられないので出さない
+        self.bugs.set_fields(self.root, "B-028", {"状態": "修正済み"})   # 入れ物の項目（Issue #103 の 2）。閉じる語を付けない行で出す
         self.bugs.set_fields(self.root, "B-029", {"状態": "修正済み"})   # 欄が #201
-        self.assertEqual(self.fixes(), (0, "Fixes #102\nFixes #201"))
+        self.assertEqual(self.fixes(), (0, "Fixes #102\nFixes #201\nRefs #103（2）"))
         # コミットメッセージに無い物を、注意の 1 行で知らせる。落とさない（PR の本文に書く道もあり、precheck からは本文が見えない）
         code, out = self.fixes("--check")
         self.assertEqual(code, 0)
-        self.assertRegex(out, r"^注意 Fixes: コミットメッセージに無い 2 件（Fixes #102、Fixes #201）")
+        self.assertRegex(out.splitlines()[-1], r"^注意 Fixes: コミットメッセージに無い 2 件（Fixes #102、Fixes #201）")
+        self.assertIn("Issue の状態を読めなかった（API を読んでいない）", out.splitlines()[0])  # origin の無い場所。見分けずに出したことを言う
         self.git("commit", "-q", "-am", "FIX B-027: 判定を直す\n\nFixes #102")
         self.assertRegex(self.fixes("--check")[1], r"コミットメッセージに無い 1 件（Fixes #201）")
         self.git("commit", "-q", "--allow-empty", "-m", "FIX B-029: 並びを直す\n\nfixes: #201")
+        self.assertRegex(self.fixes("--check")[1].splitlines()[-1], r"^Fixes: 足りない物は無い")
+
+    def test_an_item_of_a_container_never_gets_a_closing_line(self):
+        """入れ物の項目の節（知った所が「Issue #103 の B2」。項目の番号は英字で始まることがある）が確認待ちに進んでも、Fixes #103 は出ない。
+        出ると、PR のマージで入れ物の Issue が、ほかの項目ごと閉じる。閉じる語の無い行で出し、precheck の「Fixes が無い」にも数えない。"""
+        self.section("B-036", "差分のファイルの名前を読み違える", source="Issue #103 の B2")
+        self.section("B-037", "外の場所で落ちる", source="Issue #103 の S-outside")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "帳簿: 入れ物の項目を足す")
+        self.git("branch", "-f", "main")
+        self.bugs.set_fields(self.root, "B-036", {"状態": "確認待ち"})
+        self.bugs.set_fields(self.root, "B-037", {"状態": "修正済み"})
+        code, out = self.fixes()
+        self.assertEqual((code, out), (0, "Refs #103（B2、S-outside）"))
+        self.assertNotRegex(out, issues.CLOSES)
         self.assertRegex(self.fixes("--check")[1], r"^Fixes: 足りない物は無い")
+
+    def test_a_container_or_a_closed_issue_is_not_closed_when_the_api_can_tell(self):
+        """項目の形でない節でも、Issue のタイトルが「（自動）」で終わる入れ物なら閉じない。もう閉じている Issue には、閉じる行を出さない。"""
+        self.section("B-036", "報告の全体に当たる不具合", source="Issue #103")       # #103 は「日次バグレポート（自動）」
+        self.section("B-037", "前に閉じた Issue の物", source="Issue #150")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "帳簿: 節を足す")
+        self.git("branch", "-f", "main")
+        self.serve(REAL, closed=[dict(issue(150, "[BUG] 前に閉じた報告"), state="closed")])
+        for b in ("B-027", "B-036", "B-037"):
+            self.bugs.set_fields(self.root, b, {"状態": "確認待ち"})
+        self.assertEqual(self.fixes(repo=("--repo", "o/r")), (0, "Fixes #102\nRefs #103"))
+        self.assertEqual(self.err, "")
+        self.assertRegex(self.fixes("--check", repo=("--repo", "o/r"))[1], r"^注意 Fixes: コミットメッセージに無い 1 件（Fixes #102）")
+        # API を読めないときは、見分けずに出して、読めなかったことを 1 行で知らせる（黙って出さない・黙って落とさない）
+        self.serve(REAL, fail="gh: Service Unavailable (HTTP 503)")
+        self.assertEqual(self.fixes(repo=("--repo", "o/r")), (0, "Fixes #102\nFixes #103\nFixes #150"))
+        self.assertIn("Issue の状態を読めなかった", self.err)
+        self.assertIn("#102、#103、#150", self.err)
+        out = self.fixes("--check", repo=("--repo", "o/r"))[1].splitlines()
+        self.assertIn("Issue の状態を読めなかった", out[0])
+        self.assertRegex(out[-1], r"^注意 Fixes: ")  # precheck が写す最後の行は、数の行のまま
 
     def test_an_issue_shared_with_an_unfixed_section_is_not_closed(self):
         # 同じ Issue から写した節が 2 つあり、片方がまだ直っていないうちは、閉じる行を出さない

@@ -44,8 +44,9 @@ FIELDS = ["重さ", "状態", "見つけた日", "知った所", "Issue", "症�
 # 書いたときだけある欄。--add は空の行を作らない
 OPTIONAL = ["根拠"]
 ISSUES = Path(__file__).resolve().parent.parent.parent / "auto-dev" / "scripts" / "issues.py"
-# 「知った所」の Issue の形。入れ物（ツールが書き足す Issue）の項目は「Issue #103 の 2」のように、数字で始まる番号を続ける
-ISSUE_REF = re.compile(r"Issue\s*#(\d+)(?:\s*の\s*(\d[^\s、。,，)）]*))?", re.I)
+# 「知った所」の Issue の形。入れ物（ツールが書き足す Issue）の項目は「Issue #103 の 2」「Issue #103 の B2」のように、英数字で始まる番号を続ける。
+# 「Issue #102 の報告」のように、日本語が続く物は、Issue そのものを指す。項目を Issue そのものと読むと、直したときの Fixes #N が入れ物ごと閉じる
+ISSUE_REF = re.compile(r"Issue\s*#(\d+)(?:\s*の\s*([A-Za-z0-9][A-Za-z0-9_.-]*))?", re.I)
 
 # 致命的: クラッシュ、起動しない、操作不能、データの破損や消失、情報の漏洩、悪用できる脆弱性
 FATAL = re.compile(

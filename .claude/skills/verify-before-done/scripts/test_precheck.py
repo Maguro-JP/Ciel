@@ -115,7 +115,14 @@ class MovedBase(unittest.TestCase):
 
 class FixesNote(unittest.TestCase):
     LEDGER = "# バグの帳簿\n\n## B-001 並べ替えが逆になる\n- 重さ: 重い\n- 状態: {state}\n- 知った所: ユーザーの発言\n- Issue: #12\n- 症状: 逆に並ぶ\n"
-    write, git, commit, precheck, tearDown = MovedBase.write, MovedBase.git, MovedBase.commit, MovedBase.precheck, MovedBase.tearDown
+    write, git, commit, tearDown = MovedBase.write, MovedBase.git, MovedBase.commit, MovedBase.tearDown
+
+    def precheck(self):
+        # fixes は、Issue の状態を API で読む。テストでは読ませない（origin が例の場所なので、読んでも答えは無い）
+        env = dict(os.environ, PR_GATE_STATE=str(self.state), ISSUES_OFFLINE="1")
+        r = subprocess.run([sys.executable, "-I", str(PRECHECK), "--base", "main"], cwd=str(self.repo), capture_output=True, text=True, env=env, timeout=300)
+        stamp = json.loads((self.state / "moved.json").read_text(encoding="utf-8"))
+        return r, {s["name"]: s for s in stamp["steps"]}, stamp
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
