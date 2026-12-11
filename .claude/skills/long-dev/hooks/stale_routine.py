@@ -37,11 +37,6 @@ Stop の行に届いた文（bodies）があるのに PostToolUse の行が無�
   マーク        白いマーク（❕ ❔）と「4 種類」
   エージェント  long-dev・auto-dev のルーティンの文なのに、エージェントの指示が無い（形ではなく、無いことで当てる）
 
-エージェントの項目は、ユーザーがそのリポジトリ用に、回数・時間・トークンを絞ると決めているルーティンには当てません（表は LIMITS）。
-全体の決まり（自律のサイクルでは常にエージェントを動かす）も、そのリポジトリ用の決まり（1 日に 1 周だけ、1 時間で区切る、トークンは控えめに、ゆっくり）も、
-ユーザーが決めた物なので、機械がどちらかを選んで文を書き換えません。絞ると決めたルーティンにエージェントを足すと、週の上限で止まる原因にもなります。
-どの言い方を絞る指示と読むか（「1日1周」「1 周だけ」「1 回 1 周」、E= が 3 時間まで、「トークン」と「控えめ・節約・抑える」、「ゆっくり」「気長に」）は、私の推測です。
-
 古い文が届いたら、その文（終わりに足される 1 行を外した、保存されている文と同じ物）を状態の置き場の last-<セッション>.json に残します。
 routine_fix.py --last が、それを読んで直した全文を出します（会話に届いた文を、手で写し直さなくてよいようにするためです）。
 
@@ -112,17 +107,6 @@ FIXES = {
         (r"❔", "❓", "句"),  # 白い ❕ は、今のマーク（✅ ❌ 🟡 🔵）のどれになるかが文で変わるので、機械では替えません
     ),
 }
-# 回数・時間・トークンを絞る指示の形です（どの言い方を絞る指示と読むかは、私の推測）。この形のあるルーティンには、エージェントの項目を当てず、行も足しません。
-# 知らせるフック、Stop のフック、直すツールが、この 1 か所を読みます。別の言い方が見つかったら、ここに 1 行足します
-LIMITS = tuple(re.compile(p) for p in (
-    r"(?<![0-9０-９])[1１一]\s*日\s*[1１一]\s*周(?!年)",                             # 1日1周
-    r"(?<![0-9０-９])[1１一]\s*回\s*[1１一]\s*周(?!年)",                             # 1 回 1 周
-    r"(?<![0-9０-９])[1１一]\s*周だけ",                                   # 1 周だけ回して終わる
-    r"E=\s*(?:[1-3]\s*h|[0-9]{1,3}\s*m)(?![0-9A-Za-z])",            # E=1h のような短い時間の上限（3 時間まで）
-    r"トークン[^。\n]{0,20}(?:控えめ|節約|抑え)|(?:控えめ|節約|抑え)[^。\n]{0,20}トークン",  # トークンは控えめに使う
-    r"ゆっくり|気長に",                                               # ゆっくり気長にね
-))
-
 # エージェントの指示が無い文に足す 1 行です。long-dev はひな形の出だしと 3 の文、auto-dev は scheduler の定型の文にします
 AGENT_LINES = {
     True: ("常に自律して、常にエージェントを稼働させる。子のセッションは増やさない。"
@@ -197,20 +181,13 @@ def candidates(d: dict):
     return "UserPromptSubmit", [(full, fired)]
 
 
-def limits(text: str) -> list:
-    """文の中の、回数・時間・トークンを絞る指示を返します（当たった言い方を出てきた順に並べ、同じ物は 1 つにします）。"""
-    found_at = sorted((m.start(), m.group(0).strip()) for p in LIMITS for m in p.finditer(text))
-    return list(dict.fromkeys(word for _, word in found_at))
-
-
 def stale_items(text: str, fired: bool) -> list:
-    """文の中で当たった項目の名前（表の順）。エージェントは、ルーティンの文の出だしがあるのに、指示が無いとき。
-    回数・時間・トークンを絞る指示のあるルーティンには、エージェントを当てません（どちらもユーザーが決めた物なので、機械が選びません）。"""
+    """文の中で当たった項目の名前（表の順）。エージェントは、ルーティンの文の出だしがあるのに、指示が無いとき。"""
     parts = [s for s in re.split(r"[。\n]", text) if s.strip()]
     hit = [name for name, shapes, skip in COMPILED
            if any(p.search(s) for s in parts if not (skip and skip.search(s)) for p in shapes)]
     routine = HEAD.search(text) or (fired and AUTO_HEAD.search(text))
-    if routine and not AGENT.search(text) and not limits(text):
+    if routine and not AGENT.search(text):
         hit.append(AGENT_ITEM[0])
     return hit
 

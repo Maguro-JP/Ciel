@@ -9,10 +9,7 @@ update_trigger の prompt に渡します（このツールは update_trigger �
 替える所は、フック hooks/stale_routine.py と同じ表（RULES と FIXES）です。表は 1 か所にあり、ここから読みます。
   マージの確認  「PR を作る前とマージの前に確認が要る」「返事が無ければ PR を作らず PR 待ちと書く」の文を、今のひな形の文に替えます
   マーク        白いマークの 4 種類を、今の 7 種類に替えます
-  エージェント  指示が無い文に、ひな形の 1 行を足します（「会話に出す行は」の行の前。その行が無ければ終わり）。
-                ユーザーがそのリポジトリ用に、回数・時間・トークンを絞ると決めているルーティン（「1日1周」「1 周だけ」、E=1h のような
-                短い時間の上限、トークンは控えめに、ゆっくり、など。表は stale_routine.LIMITS で、言い方は私の推測）には足しません。
-                全体の決まりも、そのリポジトリ用の決まりも、ユーザーが決めた物なので、機械がどちらかを選びません。足さなかったことは「=」の行で出します
+  エージェント  指示が無い文に、ひな形の 1 行を足します（「会話に出す行は」の行の前。その行が無ければ終わり）
 古い形に当たっても、今の決まりを書いている文（方針で人の返事が要るときだけ聞く、など）は替えません（当てない文）。
 古い形に当たるのに表の直し方で直らない文（1 文の中に、古い決まりとそのリポジトリ用の指示が混ざっていて、途中で切れない形）は、
 直さずに「!」の行で出します。その文は、手で今の決まりに書き直します。
@@ -26,7 +23,7 @@ update_trigger の prompt に渡します（このツールは update_trigger �
 
 差分の行:
   - 古い文   + 替えた文（今の文が前にあるときは、古い文を消します）   + 足した行
-  = 当てない文（今の決まりを書いている文）   = 足さなかった行（絞る指示のあるルーティン）   ! 直せない文
+  = 当てない文（今の決まりを書いている文）   ! 直せない文
 
 出す前に自分で確かめること（落ちたら、全文を出さずに終了コード 2 で終わります）:
   1. 直した文に、もう 1 回かけても同じ結果になる
@@ -94,7 +91,7 @@ def fix_sentence(s: str, before: str, after: str, log: dict):
 
 def fix(text: str) -> dict:
     """古い決まりの文だけを替えた全文と、何を替えたかを返します。"""
-    log = {"changed": [], "kept": [], "stuck": [], "added": [], "limited": []}
+    log = {"changed": [], "kept": [], "stuck": [], "added": []}
     if not sr.DEV.search(text):
         return dict(log, text=text, routine=False)
     out, pos = [], 0
@@ -111,9 +108,7 @@ def fix(text: str) -> dict:
     out.append(text[pos:])
     fixed = "".join(out)
     routine = sr.HEAD.search(fixed) or sr.AUTO_HEAD.search(fixed)
-    if routine and not sr.AGENT.search(fixed) and sr.limits(fixed):
-        log["limited"] = sr.limits(fixed)[:4]  # 絞ると決めたルーティンには足しません。どの指示があったかを見せます
-    elif routine and not sr.AGENT.search(fixed):
+    if routine and not sr.AGENT.search(fixed):
         line = sr.AGENT_LINES["long-dev" in fixed]
         at = MARK_LINE.search(fixed)
         if at:
@@ -159,8 +154,6 @@ def report(res: dict, bad: list, trigger_id: str = "", where: str = "") -> str:
         lines += ["- " + old, "+ " + (new if new is not None else "（消した。今の文が前にある）")]
     lines += ["+ 足した行: " + a for a in res["added"]]
     lines += ["= 当てない文（今の決まりを書いている）: " + k for k in res["kept"]]
-    if res["limited"]:
-        lines.append("= 足さなかった行（エージェント）: 回数・時間・トークンを絞る指示がある（" + "".join(f"「{w}」" for w in res["limited"]) + "）")
     lines += [f"! 直せない文（{name}）: {s}" for name, s in res["stuck"]]
     count = f"替えた文 {len(res['changed'])}、足した行 {len(res['added'])}、当てない文 {len(res['kept'])}"
     if bad:
