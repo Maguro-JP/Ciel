@@ -151,6 +151,32 @@ class Scan(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn(":a.py\n", out)
 
+    def test_a_key_in_a_file_whose_content_git_does_not_print_in_a_diff_is_found(self):
+        # git は、NUL を含むファイルと、.gitattributes で binary にしたファイルの差分を「Binary files … differ」の 1 行にする。
+        # 差分の行だけを読むと、--tree で見つかる鍵が、コミットの前の --diff と、公開の前の --history で見つからない
+        self.write(".gitattributes", "*.pem binary\n")
+        self.write("server.pem", f"token: {KEY}\n")
+        for n in ("blob.bin", "設定 2.dat"):
+            (self.repo / n).write_bytes(b"\x00\x01\n" + f"token: {KEY}\n".encode("utf-8") + b"\x00\n")
+        self.git("add", "-A")
+        code, out = self.scan("--diff")
+        self.assertEqual(code, 1, out)
+        for loc in (" server.pem:1\n", " blob.bin:2\n", " 設定 2.dat:2\n"):
+            self.assertIn(loc, out)
+        self.commit("add binaries")
+        for args in (("--diff", "HEAD~1..HEAD"), ("--history",)):
+            with self.subTest(args=args):
+                code, out = self.scan(*args)
+                self.assertEqual(code, 1, out)
+                self.assertIn("重大 3 / 注意 0", out)
+                for n in ("server.pem", "blob.bin", "設定 2.dat"):
+                    self.assertIn(n, out)
+        # 消したファイルは、その範囲で足された物ではないので出さない
+        self.git("rm", "-q", "server.pem", "blob.bin", "設定 2.dat")
+        self.commit("remove binaries")
+        code, out = self.scan("--diff", "HEAD~1..HEAD")
+        self.assertEqual(code, 0, out)
+
     def test_the_git_settings_of_the_user_do_not_change_what_is_read(self):
         # 差分の形は git の設定で変わる（名前の前の b/ が無い・別の字になる、色の記号が付く、外の diff に差し替わる）。
         # 設定のある人の手元でだけ、鍵が「検出なし」になったり、ファイルの名前が「?」になったりしない

@@ -186,8 +186,8 @@ def added_path(line):
 DIFF_FORMAT = ["--unified=0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]
 
 
-def iter_added(command, *args):
-    """git diff か git show の差分から、足した行を (名前, 行の番号, 中身) で返す。
+def iter_added(globs, rev, command, *args):
+    """git diff か git show の差分から、足した行を (名前, 行の番号, 中身) で返す。検査から外すファイルの行は返さない。
 
     名前の行（+++ b/名前）は、ファイルごとの見出し（diff --git）から最初の @@ までにだけ出る。@@ のあとの
     「+」で始まる行は、「+++」で始まっていても足した行の中身。場所で見分けないと、「++」で始まる中身を名前の行
@@ -195,7 +195,7 @@ def iter_added(command, *args):
     行は改行（LF）だけで分ける。中身にある CR などで分けると、行の途中から後ろを見出しに見せられる。
     """
     out = subprocess.run(["git", command, *DIFF_FORMAT, *args], capture_output=True).stdout
-    path, ln, in_hunk = "?", 0, False
+    path, ln, in_hunk, binary = "?", 0, False, False
     for line in out.decode(locale.getpreferredencoding(False), "replace").split("\n"):
         if line.startswith("diff --"):
             in_hunk = False
@@ -205,9 +205,37 @@ def iter_added(command, *args):
         elif not in_hunk:
             p = added_path(line)
             path = path if p is None else p
+            binary = binary or line.startswith("Binary files ")
         elif line.startswith("+"):
-            yield path, ln, line[1:]
+            if not ignored(path, globs):
+                yield path, ln, line[1:]
             ln += 1
+    if binary:
+        yield from iter_binary(globs, rev, command, *args)
+
+
+def iter_binary(globs, rev, command, *args):
+    """差分が中身を出さなかったファイルを、その版の中身で、--tree と同じ読み方で返す。
+
+    git は、NUL を含むファイルと、.gitattributes で binary にしたファイルの差分を「Binary files … differ」の
+    1 行にする。差分の行だけを読むと、その中の鍵が --diff と --history で見つからない。足された行だけは
+    取り出せないので、足された・変わったファイルの全部の行を見る。消したファイルは見ない。
+    rev が None なら作業ツリーのファイル、あれば「rev:名前」の版を読む。
+    """
+    names = run(["git", command, "--numstat", "-z", "--no-renames", "--diff-filter=d", *args]).split("\0")
+    top = run(["git", "rev-parse", "--show-cdup"]).strip() if rev is None else ""
+    for path in (n[4:] for n in names if n.startswith("-\t-\t")):
+        if ignored(path, globs):
+            continue
+        if rev is not None:
+            data = subprocess.run(["git", "cat-file", "blob", f"{rev}:{path}"], capture_output=True).stdout
+        else:
+            try:
+                data = Path(top, path).read_bytes()
+            except OSError:
+                continue
+        for i, line in enumerate(data.decode(locale.getpreferredencoding(False), "replace").splitlines(), 1):
+            yield path, i, line
 
 
 def iter_files(files, globs):
@@ -235,16 +263,16 @@ def iter_diff(globs, rng=None):
     # コミットの範囲（base..head）を聞かれたときは、その範囲に無い手元のファイルを混ぜない
     if not rng or ".." not in rng:
         yield from iter_files(untracked(), globs)
-    for path, ln, line in iter_added("diff", rng or "HEAD"):
-        if not ignored(path, globs):
-            yield path, ln, line
+        head = None
+    else:
+        head = rng.split("..")[-1].lstrip(".") or "HEAD"
+    yield from iter_added(globs, head, "diff", rng or "HEAD")
 
 
 def iter_history(globs):
     for sha in run(["git", "rev-list", "--all"]).split():
-        for path, _, line in iter_added("show", "--format=", sha):
-            if not ignored(path, globs):
-                yield f"{sha[:8]}:{path}", 0, line
+        for path, _, line in iter_added(globs, sha, "show", "--format=", sha):
+            yield f"{sha[:8]}:{path}", 0, line
 
 
 def main():
