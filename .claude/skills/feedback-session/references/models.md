@@ -17,7 +17,7 @@ effort の標準は、モデルの既定の値（[公式の文書](https://code.
 
 model と effort は、省かずに表の値を渡す。使える effort は low・medium・high・xhigh・max。省くと、親と同じモデルで動き、親と同じモデルのサブは、親のエフォート（max や xhigh でも）で動く。
 low で足りなかった作業は、medium まで上げてよい。表から外れた値（opus でないモデル、high・xhigh・max、fork）は、ユーザーがその作業に指定したときだけ使う。
-プロンプトに `ユーザーの指定: 「ユーザーの言葉」` を 1 行入れると、フック（token-efficiency の `hooks/agent_budget.py`）が、その言葉を会話の記録と照合して通す。
+プロンプトに `ユーザーの指定: 「ユーザーの言葉」` を 1 行入れると、フック（`.claude/skills/token-efficiency/hooks/agent_budget.py`）が、その言葉を会話の記録と照合して通す。
 
 ## 難易度の語
 
