@@ -10,13 +10,8 @@
 期限は、致命的は 3 時間、重いは 24 時間、軽いは 7 日（値は私の推測）。担当の欄に時刻が無い節は、見つけた日から数える。
 担当の欄が空のまま、状態だけを修正中にした節も、担当の無い物として扱う（状態を書き換えただけで、だれも直していない節を通さない）。
 
-AI には直せず、ユーザーの手が要る件（ツールの権限が止めている書き換えなど）は、担当を「ユーザー」で始まる名前にする。
-その節に、根拠の欄（止めた層の名前と、試した経路）と Issue の番号の両方があるときだけ、期限で拾わない
-（作業をしたターンごとに、同じ差し戻しと同じ理由の行を繰り返さないため）。どちらかが無ければ、担当の無い物として扱う。
-見えなくしないために、--open の最後の行と、セッションの始めの 1 行に、ユーザーの手が要る件の数を毎回出す。
-
 使い方:
-  squad.py --open                     未修正・修正中の一覧（担当の欄つき。止まっている担当にはマークを付け、最後に数を出す。ユーザーの手が要る件の数も出す）
+  squad.py --open                     未修正・修正中の一覧（担当の欄つき。止まっている担当にはマークを付け、最後に数を出す）
   squad.py --prompts [--base BRANCH]  担当の欄が空の未修正・修正中と、担当が止まっている各件に、1 行の JSON {"id","重さ","題","prompt"}
   squad.py --assign B-NNN <担当名>    その節に「- 担当: <名>（<日本時間>）」を書く。止まっていない担当があれば書かずに 1 で終わる。
                                       止まっている担当の節には着け直し、前の担当を「、前: <名>（<時刻>）」で欄に残す
@@ -47,8 +42,6 @@ ORDER = {"致命的": 0, "重い": 1, "軽い": 2}
 LIMIT_HOURS = {"致命的": 3, "重い": 24, "軽い": 7 * 24}
 OWNER_TIME = re.compile(r"[（(]\s*(\d{4}-\d\d-\d\d \d\d:\d\d)\s*[）)]")
 PREV = "、前: "  # 着け直した節の欄は「<今の担当>（<時刻>）、前: <前の担当>（<時刻>）」
-USER = "ユーザー"  # 担当の欄がこの語で始まる節は、ユーザーの手が要る件
-EVIDENCE = "根拠"
 
 
 def _need_bug_first() -> None:
@@ -108,26 +101,12 @@ def working(b: dict) -> bool:
     return bugs.is_open(b) and not b["状態"].startswith("確認待ち")
 
 
-def for_user(b: dict) -> bool:
-    """担当の欄が「ユーザー」で始まる節か（AI には直せず、ユーザーの手が要ると書いた節）。"""
-    return working(b) and current_owner(b.get(FIELD, "")).startswith(USER)
-
-
-def user_hold(b: dict) -> bool:
-    """ユーザーの手が要る件として、期限で拾わない節か。根拠の欄と Issue の番号の両方がある節だけ（名前を書き換えるだけでは通さない）。"""
-    has_issue = bool(bugs.issue_of(b)[0]) if hasattr(bugs, "issue_of") else False
-    return for_user(b) and bool(b.get(EVIDENCE)) and has_issue
-
-
 def stalled(b: dict, now: datetime = None) -> str:
     """担当が止まっている節なら、その理由（「担当を着けてから 30 時間。期限は 24 時間」）。止まっていなければ空。
     見るのは、担当の欄があり、状態が未修正か修正中の節。確認待ちは、直しが済んで取り込みを待っているので見ない。
     担当の欄に時刻が無い節は、見つけた日から数える。どちらも読めない節は、止まっている側に数える（名前だけを書いた節が、ずっと通り続けないように）。"""
     if not b.get(FIELD) or not working(b):
         return ""
-    if for_user(b):
-        # ユーザーの手が要る件は、時間では数えない。根拠と Issue がそろっていれば拾わず、欠けていれば、すぐに担当の無い物として扱う
-        return "" if user_hold(b) else "ユーザーの手が要る件なのに、根拠の欄か Issue の番号が無い"
     limit = next((h for k, h in LIMIT_HOURS.items() if b["重さ"].startswith(k)), LIMIT_HOURS["重い"])
     m = OWNER_TIME.search(current_owner(b[FIELD]))
     since = bugs._when(m.group(1)) if m else bugs._when(b["見つけた日"])
@@ -295,8 +274,6 @@ def main() -> int:
     rows = load(root)
     if a.prompts:
         for b in unassigned(rows, now):
-            if for_user(b):
-                continue  # ユーザーの手が要ると書いた件。足りないのは根拠か Issue で、担当を立てても直せない（--check と --open には出る）
             print(json.dumps({"id": b["id"], "重さ": b["重さ"], "題": b["title"], "prompt": prompt_for(b, root, a.base, now)}, ensure_ascii=False))
         return 0
     if a.check:
@@ -312,9 +289,6 @@ def main() -> int:
         if stuck:
             limits = "、".join(f"{k}は {span(h)}" for k, h in LIMIT_HOURS.items())
             print(f"止まっている担当: {len(stuck)} 件（期限は、{limits}）。squad.py --prompts で 1 件 1 本を立て直し、--assign で着け直す")
-        held = [b for b in rows if user_hold(b)]
-        if held:
-            print(f"ユーザーの手が要る: {len(held)} 件（{'、'.join(b['id'] for b in held[:5])}）。AI には直せない件。根拠は帳簿の節にある")
         return 0
     ap.print_help()
     return 2

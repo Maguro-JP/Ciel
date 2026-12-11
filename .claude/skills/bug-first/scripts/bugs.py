@@ -11,8 +11,8 @@
 
 使い方:
   bugs.py --list [--open] [--json]                 一覧（--open は直していない物だけ）
-  bugs.py --add "<症状を 1 行で>" [--severity 致命的|重い|軽い] [--repro "<再現の手順>"] [--source "<知った所>"] [--detail "<詳しい症状>"] [--no-issue]
-                                                   1 件足す。重さを書かなければ語から決め、迷う物は重い側にする。Issue も作る（--no-issue で作らない）
+  bugs.py --add "<症状を 1 行で>" [--severity 致命的|重い|軽い] [--repro "<再現の手順>"] [--source "<知った所>"] [--detail "<詳しい症状>"]
+                                                   1 件足す。重さを書かなければ語から決め、迷う物は重い側にする。Issue も作る
   bugs.py --set B-003 [--state 未修正|修正中|確認待ち|修正済み|対象外] [--severity …] [--commit <コミット>] [--release <修正版>] [--repro …]
               [--evidence "<動かしたコマンドと出力>"] [--issue <番号>]
                                                    その節を書き換える。修正済みにすると、直した日が入る。
@@ -20,9 +20,6 @@
   bugs.py --count [--strict]                       直していない致命的の数。--strict は 1 件でもあれば終了コード 1
   bugs.py --stats [--since YYYY-MM-DD]             日報・週報に写す 1 行（見つけた、直した、残り、致命的を直すまでの時間）
   どれも --root DIR でリポジトリの根を指せる（既定は git の根）
-
-環境変数:
-  BUG_FIRST_NO_ISSUE=1   --add が Issue を作らない（テストと、GitHub に出したくない場面）
 """
 
 import argparse
@@ -204,8 +201,6 @@ def has_origin(root: Path) -> bool:
 def file_issue(root: Path, bug_id: str) -> str:
     """その節の Issue を作らせ（auto-dev の issues.py file）、出力の文を返す。作る手順は issues.py の 1 か所に置く。
     作れなかったときの文（❌ Issue: 作れない…）も、そのまま返す。呼んだ側は、作れなかったことを作ったように見せない。"""
-    if os.environ.get("BUG_FIRST_NO_ISSUE") == "1":
-        return ""
     if not ISSUES.is_file():
         return "Issue は作っていない（auto-dev の issues.py が無い。skill-sync で入れる）"
     if not has_origin(root):
@@ -268,7 +263,6 @@ def main() -> int:
     ap.add_argument("--release")
     ap.add_argument("--evidence")
     ap.add_argument("--issue", metavar="番号")
-    ap.add_argument("--no-issue", action="store_true")
     ap.add_argument("--root")
     a = ap.parse_args()
     root = root_of(a.root)
@@ -279,7 +273,7 @@ def main() -> int:
         print(f"{b['id']} を足しました（{b['重さ']}）{guess}: {FILE}")
         if b["重さ"] == "致命的":
             print("致命的です。今の作業を止めて区切り、修正版を出します（bug-first の 5）")
-        if not a.no_issue and not issue_of(b)[0]:
+        if not issue_of(b)[0]:
             said = file_issue(root, b["id"])
             if said:
                 print(said)

@@ -155,8 +155,7 @@ class Base(unittest.TestCase):
         self.data.write_text(json.dumps(dict({"items": items, "comments": comments or {}, "fail": fail}, **more), ensure_ascii=False), encoding="utf-8")
 
     def env(self, path=None) -> dict:
-        env = {k: v for k, v in os.environ.items() if k != "BUG_FIRST_NO_ISSUE"}
-        return dict(env, PATH=path if path is not None else f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
+        return dict(os.environ, PATH=path if path is not None else f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
                     FAKE_GH_DATA=str(self.data), AUTO_DEV_STATE=str(self.state), HOME=self.tmp.name, ISSUES_FILE_PAUSE="0")
 
     def run_issues(self, *args, path=None, repo=("--repo", "o/r")):
@@ -612,11 +611,6 @@ class AddFiles(FileBase):
         self.assertNotIn("を作りました", out)
         self.assertEqual(self.number_of("B-030"), "")
 
-    def test_add_can_be_told_not_to_file(self):
-        self.assertEqual(self.add("並びが逆", "--no-issue")[0], 0)
-        self.assertEqual(self.add("並びが逆のまま", BUG_FIRST_NO_ISSUE="1")[0], 0)
-        self.assertEqual(self.posts(), [])
-
 
 class Fixes(FileBase):
     """fixes は、分かれ目のあとに状態が進んだ節の Fixes #N を出す。一時の git のリポジトリで、main と作業のブランチを作る。"""
@@ -695,19 +689,6 @@ class Fixes(FileBase):
         out = self.fixes("--check", repo=("--repo", "o/r"))[1].splitlines()
         self.assertIn("Issue の状態を読めなかった", out[0])
         self.assertRegex(out[-1], r"^注意 Fixes: ")  # precheck が写す最後の行は、数の行のまま
-
-    def test_a_section_judged_out_of_scope_closes_its_own_issue_only_with_a_reason(self):
-        """対象外にした節は、直していないのに Issue を閉じることになる。帳簿に根拠の欄があるときだけ閉じる行を出し、無ければ出さずに知らせる。入れ物の項目は閉じない。"""
-        self.bugs.set_fields(self.root, "B-029", {"状態": "対象外"})          # 欄が #201。根拠の欄が無い
-        self.bugs.set_fields(self.root, "B-028", {"状態": "対象外", "根拠": "再現しない"})  # 入れ物の項目（Issue #103 の 2）
-        self.assertEqual(self.fixes(), (0, "Refs #103（2）"))
-        self.assertIn("対象外にした節に根拠の欄が無いので、Issue を閉じる行を出していない: B-029", self.err)
-        out = self.fixes("--check")[1].splitlines()
-        self.assertIn("B-029", out[0])
-        self.assertRegex(out[-1], r"^Fixes: 足りない物は無い")
-        self.bugs.set_fields(self.root, "B-029", {"根拠": "python3 app.py --sort new は、新しい順に並んだ。報告の版でも同じ"})
-        self.assertEqual(self.fixes(), (0, "Closes #201\nRefs #103（2）"))
-        self.assertRegex(self.fixes("--check")[1].splitlines()[-1], r"^注意 Fixes: コミットメッセージに無い 1 件（Closes #201）")
 
     def test_an_issue_shared_with_an_unfixed_section_is_not_closed(self):
         # 同じ Issue から写した節が 2 つあり、片方がまだ直っていないうちは、閉じる行を出さない

@@ -19,8 +19,16 @@ sys.path.insert(0, str(HERE))
 import bugs  # noqa: E402
 
 
+# --add は Issue も作る。このテストは origin の無い一時ディレクトリで動かすので、作る所までは行かない。
+# 一時ディレクトリが、origin のあるリポジトリの中に置かれた場合に備えて、PATH の先頭に、必ず失敗する偽の gh を置く（本物の GitHub に作らない）
+_BIN = tempfile.TemporaryDirectory()
+(Path(_BIN.name) / "gh").write_text("#!/bin/sh\necho 'gh: テストでは使わない (HTTP 403)' >&2\nexit 1\n", encoding="utf-8")
+(Path(_BIN.name) / "gh").chmod(0o755)
+
+
 def run(root, *args):
-    r = subprocess.run([sys.executable, str(HERE / "bugs.py"), "--root", str(root), *args], capture_output=True, text=True, timeout=60)
+    env = dict(os.environ, PATH=f"{_BIN.name}{os.pathsep}{os.environ.get('PATH', '')}")
+    r = subprocess.run([sys.executable, str(HERE / "bugs.py"), "--root", str(root), *args], capture_output=True, text=True, timeout=60, env=env)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -141,9 +149,8 @@ class IssueField(Base):
         self.assertEqual(self.text().count("\n- Issue:"), 4)  # 3 節と、ひな形の見本の 1 つ。手で足す人にも、欄があると分かる
 
     def test_set_writes_the_issue_number_and_the_evidence(self):
-        code, out = run(self.root, "--add", "並びが逆", "--no-issue")
+        code, out = run(self.root, "--add", "並びが逆")
         self.assertEqual(code, 0, out)
-        self.assertNotIn("Issue", out)
         self.assertEqual(run(self.root, "--set", "B-001", "--issue", "#12", "--state", "確認待ち", "--evidence", "pytest -q は 3 passed")[0], 0)
         b = bugs.load(self.root)[0]
         self.assertEqual((b["Issue"], b["根拠"], b["状態"]), ("#12", "pytest -q は 3 passed", "確認待ち"))

@@ -14,7 +14,6 @@
   issues.py file <B-NNN> [--dry-run]       帳簿のその節の Issue を作り、節の「Issue」の欄に番号を書く
   issues.py file --all [--dry-run]         帳簿の、直していない（修正済みでも対象外でもない）節のうち、Issue の無い物を全部。1 回に作るのは 20 件まで
   issues.py fixes [--base REF] [--check]   帳簿で状態が確認待ちか修正済みに進んだ節の `Fixes #N` を 1 行ずつ出す（PR の本文に入れる行）。
-                                           対象外にした節は、帳簿に根拠の欄があるときだけ `Closes #N` を出す（無ければ出さず、1 行で知らせる）。
                                            入れ物の Issue（項目の形の節と、タイトルが「（自動）」で終わる Issue）は、閉じる語の無い `Refs #N（項目）` で出す。
                                            もう閉じている Issue は出さない。入れ物と状態は API で読み、読めないときは出して、読めなかったことを 1 行で知らせる。
                                            --check は、コミットメッセージに無い物を 1 行で知らせる（precheck の注意）
@@ -134,7 +133,6 @@ LINKED = "を帳簿に書きました"
 # PR の本文とコミットメッセージで Issue を閉じる語（公式の文書の 9 語。大文字と、語のあとのコロンも通る）
 CLOSES = re.compile(r"(?i)(?<![A-Za-z])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*#(\d+)")
 PROGRESSED = ("確認待ち", "修正済み")
-DROPPED = "対象外"
 
 
 class Unreadable(Exception):
@@ -899,31 +897,26 @@ def fork_point(root: Path, base: str):
 
 
 def fix_numbers(root: Path, bugs, since: str) -> tuple:
-    """分かれ目のあとに、状態が確認待ち・修正済み・対象外に進んだ節の Issue。
-    (閉じる行 {番号: 閉じる語}, 入れ物の項目 {番号: [項目]}, 根拠が無くて閉じる行を出さない対象外の節の番号の列)。
+    """分かれ目のあとに、状態が確認待ちか修正済みに進んだ節の Issue。(閉じる番号の列, 入れ物の項目 {番号: [項目]})。
     入れ物の項目（「知った所」が `Issue #N の <項目>`）は、閉じる側に入れない。閉じると、ほかの項目ごと入れ物が閉じる。
     同じ Issue を指す節がほかにもあり、それが直っていないうちは出さない（1 件を直した PR が、残りごと閉じないように）。
-    対象外にした節は、直していないのに Issue を閉じることになるので、帳簿に根拠の欄があるときだけ出す（閉じる語は Closes）。"""
+    対象外にした節の Issue は出さない（閉じるのは、直した PR の Fixes だけ。直していない Issue は、開いたまま残る）。"""
     code, old = _git(root, "show", f"{since}:{str(bugs.FILE).replace(os.sep, '/')}")
     before = {b["id"]: b for b in bugs.parse(old)} if code == 0 else {}  # 分かれ目に帳簿が無ければ、全部の節が新しい
     now = bugs.load(root)
-    out, items, no_reason = {}, {}, []
+    out, items = [], {}
     for b in now:
         number, item = bugs.issue_of(b)
         was = before.get(b["id"], {}).get("状態", "")
-        dropped = b["状態"].startswith(DROPPED)
-        if not number or not (dropped or b["状態"].startswith(PROGRESSED)) or was.startswith(PROGRESSED + (DROPPED,)):
+        if not number or not b["状態"].startswith(PROGRESSED) or was.startswith(PROGRESSED):
             continue
         if item:
             items.setdefault(number, []).append(item)
             continue
-        if dropped and not b.get("根拠"):
-            no_reason.append(b["id"])
-            continue
         shared = [x for x in now if x is not b and bugs.issue_of(x) == (number, "")]
         if all(not bugs.is_open(x) or x["状態"].startswith(PROGRESSED) for x in shared):
-            out[number] = "Closes" if dropped and out.get(number) != "Fixes" else "Fixes"
-    return dict(sorted(out.items())), items, no_reason
+            out.append(number)
+    return sorted(set(out)), items
 
 
 def issue_facts(repo: str, numbers: list) -> tuple:
@@ -952,8 +945,7 @@ def cmd_fixes(a, root: Path, repo: str) -> int:
     if since is None:
         print("Fixes: 見ていない（分かれ目のコミットが分からない。--base <ref> で渡す）")
         return 0
-    words, items, no_reason = fix_numbers(root, bugs, since)
-    numbers = list(words)
+    numbers, items = fix_numbers(root, bugs, since)
     facts, why = issue_facts(repo, numbers) if numbers else ({}, "")
     closed = [n for n in numbers if facts.get(n, (False, False))[0]]
     for n in numbers:
@@ -961,15 +953,11 @@ def cmd_fixes(a, root: Path, repo: str) -> int:
             items.setdefault(n, [])  # 項目の形でなくても、入れ物の Issue（タイトルが「（自動）」で終わる）は閉じない
     numbers = [n for n in numbers if n not in closed and n not in items]
     unread = [n for n in numbers if n not in facts]
-    notes = []
-    if unread:
-        notes.append(f"Issue の状態を読めなかった（{why[:100]}）。もう閉じている Issue と入れ物の Issue を見分けずに出した: {'、'.join(f'#{n}' for n in unread)}")
-    if no_reason:
-        notes.append(f"対象外にした節に根拠の欄が無いので、Issue を閉じる行を出していない: {'、'.join(no_reason)}（bugs.py --set <番号> --evidence \"<対象外にした根拠>\" で書く）")
-    note = "\n".join(notes)
+    note = (f"Issue の状態を読めなかった（{why[:100]}）。もう閉じている Issue と入れ物の Issue を見分けずに出した: {'、'.join(f'#{n}' for n in unread)}"
+            if unread else "")
     if not a.check:
         for n in numbers:
-            print(f"{words[n]} #{n}")
+            print(f"Fixes #{n}")
         for n in sorted(items):
             print(f"Refs #{n}" + (f"（{'、'.join(dict.fromkeys(items[n]))}）" if items[n] else ""))  # 閉じる語を付けない。入れ物は閉じない
         if note:
@@ -984,7 +972,7 @@ def cmd_fixes(a, root: Path, repo: str) -> int:
     if note:
         print(note)  # precheck は最後の行を写すので、数の行より前に出す
     if lack:
-        print(f"注意 Fixes: コミットメッセージに無い {len(lack)} 件（{'、'.join(f'{words[n]} #{n}' for n in lack)}）。PR の本文に入れる（issues.py fixes が行を出す）")
+        print(f"注意 Fixes: コミットメッセージに無い {len(lack)} 件（{'、'.join(f'Fixes #{n}' for n in lack)}）。PR の本文に入れる（issues.py fixes が行を出す）")
     else:
         print(f"Fixes: 足りない物は無い（状態が進んだ、閉じる Issue のある節 {len(numbers)} 件）")
     return 0

@@ -124,21 +124,6 @@ class Stalled(Base):
         self.assertEqual(self.ids("--check", "--now", "2026-12-02 09:00"), (1, ["B-001"]))
         self.assertEqual(self.ids("--check", "--now", "2026-12-02 10:01"), (1, ["B-001", "B-002"]))
 
-    def test_a_bug_for_the_user_is_not_counted_by_time_but_is_always_shown(self):
-        """ユーザーの手が要る件は、--assign で「ユーザー」を着け、bugs.py --set --evidence で根拠を書く。期限では拾わないが、--open の最後の行に毎回出す。
-        根拠か Issue が欠けていれば、--check に出る。担当を立てても直せないので、--prompts には出さない。"""
-        self.assertEqual(self.squad("--assign", "B-002", "ユーザー（フックの書き換えが止められている）", "--now", "2026-12-03 09:00")[0], 0)
-        self.assertEqual(self.ids("--check", "--now", "2026-12-03 09:00"), (1, ["B-001", "B-002"]))   # 着けた直後でも、根拠と Issue が無ければ拾う
-        self.assertEqual(self.ids("--prompts", "--now", "2026-12-03 09:00"), (0, ["B-001"]))
-        r = subprocess.run([sys.executable, "-I", str(Path(bugs.__file__)), "--root", str(self.root), "--set", "B-002", "--issue", "15",
-                            "--evidence", "auto mode の classifier が止めた。Edit と Bash で試した"], capture_output=True, text=True, timeout=60, check=False)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.ids("--check", "--now", "2027-06-01 09:00"), (1, ["B-001"]))  # 半年たっても、期限では拾わない
-        out = self.squad("--open", "--now", "2027-06-01 09:00")[1]
-        self.assertNotRegex(out, r"B-002 .*止まっている")
-        self.assertTrue(out.splitlines()[-1].startswith("ユーザーの手が要る: 1 件（B-002）"), out)
-        self.assertEqual(self.squad("--assign", "B-002", "Agent opus", "--now", "2027-06-01 09:00")[0], 1)  # 担当がいる件。2 本目は着けない
-
     def test_prompt_for_a_stalled_bug_points_at_the_earlier_work(self):
         code, out, _ = self.squad("--prompts", "--now", "2026-12-01 14:00")
         p = json.loads(out.splitlines()[0])["prompt"]
@@ -253,22 +238,6 @@ class Gate(GateBase):
         self.assertIn("担当の無い重いバグ（B-003 並びが逆）", err)
         bugs.set_fields(self.root, "B-003", {"担当": f"親のセッション（{bugs.now()}）"})
         self.assertEqual(self.stop([user("足して")] + self.edit()), (0, ""))
-
-    def test_a_bug_that_needs_the_user_passes_only_with_the_reason_and_an_issue(self):
-        """AI には直せず、ユーザーの手が要る件。担当を「ユーザー」にしただけでは通さない。根拠の欄と Issue の番号の両方があれば、期限を過ぎても差し戻さない。"""
-        self.ledger(("PR を作る前の検査が、方針を読まない", "重い", "修正中"))
-        bugs.set_fields(self.root, "B-001", {"担当": "ユーザー（フックの書き換えが止められている）（2026-01-01 10:00）"})
-        code, err = self.stop([user("足して")] + self.edit())
-        self.assertEqual(code, 2)
-        self.assertEqual(len(err.splitlines()), 1)
-        self.assertIn("ユーザーの手が要ると書いた重いバグ（B-001", err)
-        self.assertIn("--evidence", err)
-        bugs.set_fields(self.root, "B-001", {"根拠": "auto mode の classifier が、フックの書き換えを止めた。Edit と Bash の 2 つの経路で試した"})
-        self.assertEqual(self.stop([user("足して")] + self.edit())[0], 2)   # Issue の番号がまだ無い
-        bugs.set_fields(self.root, "B-001", {"Issue": "#15"})
-        self.assertEqual(self.stop([user("足して")] + self.edit()), (0, ""))
-        bugs.set_fields(self.root, "B-001", {"根拠": ""})
-        self.assertEqual(self.stop([user("足して")] + self.edit())[0], 2)   # Issue の番号だけでは通さない（止めた層と試した経路が要る）
 
     def test_an_owner_past_the_limit_is_sent_back(self):
         """担当の名前を書いたまま期限を過ぎた重いバグは、担当の無い物と同じに差し戻す。番号入りの Agent を立て直せば通す。"""
