@@ -20,10 +20,10 @@
 
 ## 今の設定
 
-- `.claude/policy/<ユーザー名>.json`（workspace-policy の方針）は置いてあります。`.claude/settings.json` の `permissions.allow`（Claude Code の許可の規則）はまだ無い。
+- `.claude/policy/<ユーザー名>.json`（workspace-policy の方針）は置いてある。`.claude/settings.json` の `permissions.allow`（Claude Code の許可の規則）はまだ無い。
   AI が自分で置く操作は、クラウドの判定が Self-Modification として止めた（2026-10-24。文書に中身を書く操作も止まった）。
   置くのはユーザーの操作。方針の形は `.claude/skills/workspace-policy/assets/policy.json`、許可の規則の書き方は Claude Code の settings の説明にある。
-  自分のリポジトリで聞かれずに進めたいなら、ユーザーが自分の手で入れる。AI はこの2つを書かない
+  自分のリポジトリで聞かれずに進めたいなら、ユーザーが自分の手で入れる。AI は方針のファイルと `permissions.allow` を書かない
 
 ## 止まったときの書き方
 
