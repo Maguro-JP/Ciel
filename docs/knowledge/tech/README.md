@@ -8,6 +8,7 @@
 | [AI どうしの引き継ぎと連絡は、専用のブランチに 1 通 1 ファイルで置き、作業の木に触らずに読み書きする](2026-12-12-handoff-talk.md) | 実装 | `.claude/skills/handoff-talk/scripts/htstore.py` | 2026-12-12 |
 | [帳簿のバグを REST で Issue に残し、二重に作らず、失敗を作ったように見せない](2026-12-12-rest-issue.md) | 実装 | `.claude/skills/auto-dev/scripts/issues.py` | 2026-12-12 |
 | [古い決まりのルーティンの文を機械で直し、直すまで Stop で差し戻す（PostToolUse の入力の形と、フックが動いた跡）](2026-12-12-stop-posttooluse.md) | 実装 | `.claude/skills/long-dev/scripts/routine_fix.py` | 2026-12-12 |
+| [エージェントの終わりにも検査を掛ける（報告は SubagentHandback で届き、SubagentStop には入らない）](2026-12-12-subagent-stop.md) | 実装 | `.claude/skills/verify-before-done/hooks/agent_report.py` | 2026-12-12 |
 | [CI の lint を手元で同じ引数で流し、分かれ目から増えた指摘だけで落とす](2026-12-05-ci-lint.md) | 実装 | `.claude/skills/verify-before-done/scripts/ci_lint.py` | 2026-12-05 |
 | [open の Issue は REST の一覧で読み、読んだ記録との差で手の要る物だけを出す](2026-12-05-open-issue-rest.md) | 実装 | `.claude/skills/auto-dev/scripts/issues.py` | 2026-12-05 |
 | [ルーティンの文は、通知を読むツールの結果として届く（古い決まりのままの文に、今の決まりを差し込む）](2026-12-05-routine-prompt-delivery.md) | 実装 | `.claude/skills/long-dev/hooks/stale_routine.py` | 2026-12-05 |

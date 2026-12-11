@@ -16,7 +16,28 @@ Ciel のスキルと、対象リポジトリの `.claude/skills/` を突き合�
 `sync.py` は `repo-bootstrap` のひな形を元に、`.claude/hooks/*.sh` の差分と、対象の `settings.json` に無い登録を
 一緒に出す。見るのは、ひな形にあるイベントの全部（PreToolUse の確認のゲートと、PostToolUseFailure の知らせも）。
 登録を足すのは、そのコマンドが指すファイルが対象にあるものだけ。対象にしかない登録は消さない。
-フックは次に開いたセッションから効く。
+`settings.json` のフックの登録の変更は、開いているセッションにも効く（Claude Code が設定のファイルを見張って読み直す。
+公式の文書 https://code.claude.com/docs/en/settings の「When edits take effect」で確かめた。2026-12-12）。
+届かないのは、作業のブランチに無いファイルの方で、下のフックが知らせる。
+
+## 作業のブランチが古いことを知らせる
+
+新しいフックと決まりは、作業のブランチがデフォルトのブランチを取り込むまで届かない。デフォルトのブランチに配ってあっても、
+前に切った作業のブランチには無いままで、そのセッションは、自分のフックが古いことを知る手段が無かった。
+`hooks/stale_branch.py`（SessionStart と UserPromptSubmit）が、1 行で知らせる。
+
+- 見る物は、デフォルトのブランチの側で、共通の祖先からあとに変わった `.claude/skills`・`.claude/hooks`・`.claude/settings.json` のファイルのうち、
+  今の HEAD と中身が違う物。1 個でもあれば、何個かと、取り込むコマンド（`git merge origin/<デフォルト>`）を出す。無ければ何も出さない
+- デフォルトのブランチは、`origin/HEAD` の指す先。無いリポジトリでは、origin の main、develop、master の順に探す。
+  共通の祖先が手元に無いとき（浅い clone）は、違うファイルがあり、デフォルトのブランチの側の最後の変更が新しいときに知らせる
+- 取りに行く処理（`git fetch`）は、切り離した別のプロセスで動かして、終わるのを待たない（ユーザーの一言を待たせない）。結果は、次の一言のターンで見る。
+  取りに行くのは SessionStart と、UserPromptSubmit の 6 時間に 1 回（私の推測）。1 回は 60 秒で止める（私の推測）。失敗は黙って通す
+- 取りに行く先は、自分用の参照（`refs/skill-sync/default`）。`origin/<デフォルト>` と `FETCH_HEAD` は書き換えない
+  （同じ時に動いているユーザーや担当の `git pull` と、参照の取り合いをしないため）
+- 知らせるのは、SessionStart と、デフォルトのブランチが前に知らせたときから進んだときだけ。同じ文を繰り返さない
+- 自分ではマージしない。作業の途中の木を、フックが書き換えない。取り込むのは、知らせを読んだ側
+- `SKILL_SYNC_STALE_OFF=1` で止まる。`SKILL_SYNC_STALE_FETCH=0` で、取りに行かずに手元の参照だけで見る。
+  間隔は `SKILL_SYNC_STALE_HOURS`、状態の置き場は `SKILL_SYNC_STATE`（デフォルトは `~/.claude/state/skill-sync`）
 
 handoff-talk を配るときは、対象の根の AGENTS.md に、引き継ぎと連絡の入口の節も入れる（`handoff-talk` の `agents_md.py`。同じリポジトリで作業するほかの AI のツールが最初に読むファイル）。マークの付いた節だけを触り、ほかの行は変えない。AGENTS.md が無ければ、その節だけのファイルを作る。
 

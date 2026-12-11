@@ -28,6 +28,12 @@ def inputs(tmp: Path):
     ]
     t.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
     base = {"session_id": "smoke", "transcript_path": str(t), "cwd": str(ROOT)}
+    # エージェントの記録は、親の記録の隣の <名前>/subagents/agent-<agent_id>.jsonl。どの行も isSidechain が真
+    a = tmp / "transcript" / "subagents" / "agent-smoke.jsonl"
+    a.parent.mkdir(parents=True, exist_ok=True)
+    a.write_text("\n".join(json.dumps(dict(r, isSidechain=True), ensure_ascii=False) for r in rows[:3]) + "\n", encoding="utf-8")
+    agent = dict(base, agent_id="smoke", agent_type="general-purpose")
+    report = "README.md:1 を読み、`scripts/validate.sh` が通りました。ほかの検査は動かしていない。"
     return {
         "SessionStart": [dict(base, hook_event_name="SessionStart", source="startup")],
         "UserPromptSubmit": [dict(base, hook_event_name="UserPromptSubmit", prompt="README を読んで"),
@@ -35,7 +41,9 @@ def inputs(tmp: Path):
         "PostToolUse": [dict(base, hook_event_name="PostToolUse", tool_name="Read",
                              tool_input={"file_path": str(ROOT / "README.md")}, tool_response={"ok": True})],
         "Stop": [dict(base, hook_event_name="Stop", stop_hook_active=False)],
-        "PreToolUse": [dict(base, hook_event_name="PreToolUse", tool_name="Read", tool_input={"file_path": str(ROOT / "README.md")})],
+        "PreToolUse": [dict(base, hook_event_name="PreToolUse", tool_name="Read", tool_input={"file_path": str(ROOT / "README.md")}),
+                       dict(agent, hook_event_name="PreToolUse", tool_name="SubagentHandback", tool_input={"message": report})],
+        "SubagentStop": [dict(agent, hook_event_name="SubagentStop", stop_hook_active=False, agent_transcript_path=str(a), last_assistant_message=report)],
     }
 
 
@@ -57,7 +65,8 @@ def main() -> int:
     bad = 0
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
-        env = dict(os.environ, HOME=d, DONE_CHECK_STATE=d, FOLLOW_INSTRUCTIONS_STATE=d)
+        # SKILL_SYNC_STALE_FETCH=0: 検査の中で、リモートに取りに行かせない（skill-sync の stale_branch.py）
+        env = dict(os.environ, HOME=d, DONE_CHECK_STATE=d, FOLLOW_INSTRUCTIONS_STATE=d, SKILL_SYNC_STALE_FETCH="0")
         samples = inputs(tmp)
         for event, groups in hooks.items():
             for g in groups:
