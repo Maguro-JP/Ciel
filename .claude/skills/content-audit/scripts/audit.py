@@ -131,6 +131,36 @@ def diff_path(line):
 DIFF_OPTS = ["--unified=0", "--no-color", "--no-ext-diff", "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/"]
 
 
+def text_lines(data):
+    """ファイルや差分の中身（バイト）を、行に分けて返す。
+
+    行は改行（LF）だけで分ける。--tree と --diff で分け方が違うと、CR や改ページのある行で、同じ行が別の番号になる。
+    """
+    return data.decode(locale.getpreferredencoding(False), "replace").split("\n")
+
+
+def blob(rev, path):
+    """コミットの版の、ファイルの中身（バイト）。"""
+    return subprocess.run(["git", "cat-file", "blob", f"{rev}:{path}"], capture_output=True).stdout
+
+
+def changed_files(command, *args):
+    """git diff か git log から、足した・変えたファイルを (コミット, 名前, バイナリか) で順に返す。git diff のコミットは None。
+
+    --numstat は、バイナリのファイルの行の数を「-」で出す。名前は -z で受け、--no-renames で、名前を変えた先を
+    足したファイルとして受ける。消したファイル（--diff-filter=d で外す）は返さない。git log には
+    --format=%x01%H を渡し、\x01 で始まる所をコミットとして読む。
+    """
+    sha = None
+    for rec in run(["git", command, "--numstat", "-z", "--no-renames", "--diff-filter=d", *args]).split("\0"):
+        rec = rec.lstrip("\n")
+        if rec.startswith("\x01"):
+            sha = rec[1:]
+        elif rec.count("\t") >= 2:
+            added, _, name = rec.split("\t", 2)
+            yield sha, name, added == "-"
+
+
 def diff_lines(command, *args):
     """git diff か git show の差分から、足した行を (名前, 行番号, 中身) で順に返す。
 
@@ -143,7 +173,7 @@ def diff_lines(command, *args):
     """
     out = subprocess.run(["git", command, *DIFF_OPTS, *args], capture_output=True).stdout
     path, ln, head = "?", 0, False
-    for line in out.decode(locale.getpreferredencoding(False), "replace").split("\n"):
+    for line in text_lines(out):
         if line.startswith("diff --"):
             head = True
         elif line.startswith("@@"):
@@ -311,7 +341,8 @@ class Audit:
             or [str(p) for p in Path(".").rglob("*") if p.is_file()]
         self.scan_files(files, "作業ツリー")
 
-    def scan_files(self, files, where):
+    def scan_files(self, files, where, rev=None):
+        """ファイルの名前と中身を見る。rev があれば、手元のファイルではなく、そのコミットの版の中身を読む。"""
         for f in files:
             if self.allow.path_skip(f):
                 continue
@@ -319,10 +350,10 @@ class Audit:
             if Path(f).suffix.lower() in BINARY_SUFFIX:
                 continue
             try:
-                text = Path(f).read_text(errors="replace")
+                data = blob(rev, f) if rev else Path(f).read_bytes()
             except (OSError, IsADirectoryError):
                 continue
-            for i, line in enumerate(text.splitlines(), 1):
+            for i, line in enumerate(text_lines(data), 1):
                 self.scan_line(line, where, f"{f}:{i}", STILL)
 
     # 差分
@@ -336,11 +367,17 @@ class Audit:
             self.scan_files([f for f in out.split("\0") if f], "差分")
         rng = rng or "HEAD"
         # ファイル名のルールは、差分に出たファイルの名前の一覧で掛ける。バイナリ・空・名前だけ変えたファイルは、足した行も
-        # 名前の行（+++）も差分に出ないので、行を読む所で掛けると抜ける。--no-renames で、名前を変えた先を足した
-        # ファイルとして受ける。消したファイル（--diff-filter=d で外す）には掛けない
-        for f in run(["git", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", rng]).split("\0"):
-            if f and not self.allow.path_skip(f):
+        # 名前の行（+++）も差分に出ないので、行を読む所で掛けると抜ける。消したファイルには掛けない。
+        # バイナリのファイルは、足した行が差分に出ないので、その版の中身を --tree と同じ読み方で見る。
+        # コミットの範囲（base..head）は head の版を、作業ツリーとの比較は手元のファイルを読む
+        head = (rng.split("..")[-1].lstrip(".") or "HEAD") if ".." in rng else None
+        binaries = []
+        for _, f, binary in changed_files("diff", rng):
+            if binary:
+                binaries.append(f)
+            elif not self.allow.path_skip(f):
                 self.scan_filename(f, "差分", STILL)
+        self.scan_files(binaries, "差分", head)
         for path, ln, text in diff_lines("diff", rng):
             if not self.allow.path_skip(path):
                 self.scan_line(text, "差分", f"{path}:{ln}", STILL)
@@ -353,6 +390,11 @@ class Audit:
             for path, _, text in diff_lines("show", "--format=", sha):
                 if not self.allow.path_skip(path) and Path(path).suffix.lower() not in BINARY_SUFFIX:
                     self.scan_line(text, "履歴", f"{sha[:8]}:{path}", state)
+        # バイナリのファイルは、足した行が差分に出ないので、足した・変えたコミットの版の中身を --tree と同じ読み方で見る
+        for sha, f, binary in changed_files("log", "--all", "--format=%x01%H"):
+            if binary and not self.allow.path_skip(f) and Path(f).suffix.lower() not in BINARY_SUFFIX:
+                for line in text_lines(blob(sha, f)):
+                    self.scan_line(line, "履歴", f"{sha[:8]}:{f}", state)
         # コミットメッセージと著者
         authors = {}
         raw = run(["git", "log", "--all", "--date=iso-strict", "--format=%H%x1f%an%x1f%ae%x1f%ad%x1f%B%x1e"])

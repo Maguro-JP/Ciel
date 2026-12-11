@@ -245,6 +245,52 @@ class Fixture(unittest.TestCase):
             for n in ("ff.md", "cr.md", "fake.md"):
                 self.assertIn(f":{n}（履歴", out, out)
 
+    def test_binary_file_content(self):
+        # NUL を含むファイルは、git がバイナリと見て、差分に行を出しません。足した・変えた版の中身を、--tree と同じ
+        # 読み方で見ます。消したファイルと、見ない拡張子（画像など）の中身は見ません
+        with tempfile.TemporaryDirectory() as t:
+            git(t, "init", "-q", "-b", "main")
+            Path(t, "old.dat").write_bytes(b"\x00\n" + f"u0{EMAIL}\n".encode())
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "first")
+            Path(t, "blob.dat").write_bytes(b"\x00\x01\n" + f"u1{EMAIL}\n".encode())
+            Path(t, "shot.png").write_bytes(b"\x89PNG\x00\n" + f"u9{EMAIL}\n".encode())
+            git(t, "rm", "-q", "old.dat")
+            git(t, "add", "-A")
+            _, tree = audit(t, "--tree")
+            self.assertIn("blob.dat:2（作業ツリー", tree, tree)
+            _, out = audit(t, "--diff")
+            self.assertIn("blob.dat:2（差分", out, out)
+            self.assertNotIn("old.dat", out, out)
+            self.assertNotIn("shot.png:", out, out)
+            git(t, "commit", "-q", "-m", "second")
+            Path(t, "blob.dat").write_bytes(b"\x00\x01\n" + f"u1{EMAIL}\n\x00\nu2{EMAIL}\n".encode())
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "third")
+            Path(t, "blob.dat").write_bytes(b"\x00")   # 手元だけ変えます。コミットの範囲は、コミットの版を見ます
+            _, out = audit(t, "--diff", "HEAD~1..HEAD")
+            self.assertIn("blob.dat:4（差分", out, out)
+            _, out = audit(t, "--history")
+            for n in ("blob.dat", "old.dat"):
+                self.assertIn(f":{n}（履歴", out, out)
+            self.assertNotIn(":shot.png（履歴", out, out)
+
+    def test_line_numbers_match_between_tree_and_diff(self):
+        # 行の番号は、--tree でも --diff でも、改行（LF）で数えます。CR や改ページでも数えると、同じ行が別の番号になります
+        with tempfile.TemporaryDirectory() as t:
+            git(t, "init", "-q", "-b", "main")
+            Path(t, "a.md").write_text("きれい\n")
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "first")
+            Path(t, "cr.md").write_bytes(f"前\r次\n担当 u1{EMAIL}\n".encode())
+            Path(t, "ff.md").write_bytes(f"前\x0c次\n担当 u2{EMAIL}\n".encode())
+            Path(t, "crlf.md").write_bytes(f"前\r\n担当 u3{EMAIL}\r\n".encode())
+            git(t, "add", "-A")
+            for mode, where in (("--tree", "作業ツリー"), ("--diff", "差分")):
+                _, out = audit(t, mode)
+                for n in ("cr.md", "ff.md", "crlf.md"):
+                    self.assertIn(f"{n}:2（{where}", out, out)
+
     def test_git_config_does_not_change_result(self):
         # 差分の出力の形を変える git の設定（名前の前の a/ と b/、色、外の差分のコマンド、かたまりをつなぐ行数）が
         # あっても、設定の無いときと同じ結果を出します。形が変わると、名前や行を読めずに「検出なし」で通ります
@@ -258,6 +304,7 @@ class Fixture(unittest.TestCase):
             Path(t, "a.md").write_text(f"担当 a1{EMAIL}\n2\n担当 a3{EMAIL}\n4\n5\n")   # 近い 2 つのかたまり
             Path(t, "plain.md").write_text(f"担当 p1{EMAIL}\n")
             Path(t, "new.key").write_text("k")
+            Path(t, "blob.dat").write_bytes(b"\x00\n" + f"b1{EMAIL}\n".encode())   # バイナリは、別の git の呼び出しで読みます
             git(t, "add", "-A")
 
             def same_under_configs(*args):
@@ -272,11 +319,12 @@ class Fixture(unittest.TestCase):
                 return base[1]
 
             out = same_under_configs("--diff")
-            for loc in ("a.md:1（差分", "a.md:3（差分", "plain.md:1（差分", "new.key（差分"):
+            for loc in ("a.md:1（差分", "a.md:3（差分", "plain.md:1（差分", "new.key（差分", "blob.dat:2（差分"):
                 self.assertIn(loc, out, out)
             git(t, "commit", "-q", "-m", "second")
             out = same_under_configs("--history")
-            self.assertIn(":plain.md（履歴", out, out)
+            for n in ("plain.md", "blob.dat"):
+                self.assertIn(f":{n}（履歴", out, out)
 
     def test_odd_filenames(self):
         # git は、日本語や引用符を含む名前を引用符で囲んで出し、空白を含む名前の +++ の行の終わりにタブを足します。
