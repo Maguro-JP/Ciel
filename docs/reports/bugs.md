@@ -1046,3 +1046,16 @@
 - 修正版:
 - 直した日:
 - 担当: 修正 題 gate の担当（続き 3）（2026-12-12 01:11）
+
+## B-086 差分を読むほかの検査（no-fake の fake_scan.py、ui-design の ui_check.py、user-terms の terms.py、ja-proofread の proofread.py）が、git の設定（diff.noprefix、color.ui=always）と、行の中の改ページで、検出を落とす
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 01:13
+- 知った所: B-073 の担当の報告（2026-12-12。一時のリポジトリで動かして確かめた）
+- Issue: #135
+- 症状: 差分を読むほかの検査（no-fake の fake_scan.py、ui-design の ui_check.py、user-terms の terms.py、ja-proofread の proofread.py）が、git の設定（diff.noprefix、color.ui=always）と、行の中の改ページで、検出を落とす
+- 再現の手順: 一時のリポジトリで diff.noprefix を true、color.ui を always にして、fake_scan.py、ui_check.py、terms.py の --diff を動かし、設定の無いときの件数と比べる。改ページを含む行で proofread.py の --diff を動かす
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 担当: 修正 B-073 の担当（続き 4）（2026-12-12 01:13）
