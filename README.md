@@ -41,6 +41,7 @@ Claude Code のスキルを作り、集め、直し、配るための公開リ�
 - `scripts/validate.sh` が、スキルとフックを出す前に機械で検査します
 - `skill-sync` で、差分のあるスキルだけを別のリポジトリへ入れ替えられます
 - コミットしたスキルは、スマホや Web のセッションにも届きます
+- Claude Code のほかの AI のツール（Codex、Gemini CLI、Copilot など）でも、同じスキルを使えます（`.agents/skills` と `AGENTS.md`。`skill-sync` の `other_tools.py`）
 
 ## クイックスタート
 
@@ -92,8 +93,10 @@ python3 Ciel/.claude/skills/skill-sync/scripts/sync.py /path/to/repo --apply   #
 .claude/skills/        スキル本体（1 スキル = 1 ディレクトリ）。Ciel 自身でも効く
 .claude/hooks/         全リポジトリに配るフック（言語の決まり、場面の案内、失敗の記録の差し込み）
 .claude/settings.json  フックの登録
+.agents/skills/        ほかの AI のツールが探す置き場（.claude/skills へのリンク。other_tools.py が作る）
+AGENTS.md              ほかの AI のツールが最初に読む入口（決まり、スキルの一覧、引き継ぎと連絡）
 templates/             新しいスキルのひな形と、個人設定のひな形
-scripts/               validate.sh（検証）、install.sh（取り込み）、hooks-smoke.py（フックの煙テスト）、コーパスの収集と解析
+scripts/               validate.sh（検証）、install.sh（取り込み）、hooks-smoke.py（フックの煙テスト）、run-tests.py（テストを 1 本ずつ動かす）、コーパスの収集と解析
 docs/                  設計方針、使い方、権限の層、振る舞いの対応表、出典、報告
 ```
 
@@ -141,7 +144,7 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 
 - 言語は Python 3 と Bash です。Python の道具は標準ライブラリだけで動きます。入っていれば使う任意の物が 2 つあります（日本語の形態素解析の fugashi と、スクリーンショットを撮る Playwright）
 - 開発は Claude Code で進めています。決まりは `CLAUDE.md` と、スキルとフックの形で配っています
-- CI は GitHub Actions で、`scripts/validate.sh` を流します
+- CI は GitHub Actions で、`scripts/validate.sh` と、テストを 1 本ずつ動かす `scripts/run-tests.py` を流します
 - 検査の道具は、入っていれば使います。ruff、bandit、semgrep、shellcheck、detect-secrets、gitleaks、pip-audit、eslint、tsc、pytest、markdownlint、markdown-link-check です。一覧と入れ方は `.claude/skills/code-check/scripts/tools.py` にあります
 - 試験は Python の unittest です
 
@@ -160,8 +163,8 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 | [`token-efficiency`](.claude/skills/token-efficiency/) | トークンと文脈を節約する。フックの差し込み量を測る |
 | [`background-first`](.claude/skills/background-first/) | ユーザーが優先。長い処理は裏で動かし、ターンを短く終える。フックが前面の長いコマンドを止める |
 | [`common-sense`](.claude/skills/common-sense/) | 当たり前のことをやる、おかしいことをおかしいと思う、疑問は調べる、自分の知識は古いと認識する。フックが今日の日付を出し、調べていない推測とマージのあとの止まりを差し戻し、同じ失敗と記憶で書いた依存を知らせる |
-| [`bug-first`](.claude/skills/bug-first/) | 何よりもバグ修正を優先させる。特に致命的なバグ、クラッシュや操作不能、破損や漏洩等は即修正版を出す。重さを決めて帳簿（docs/reports/bugs.md）に書き、致命的は今の作業を止め、再現するテストを先に書いて直し、版を上げて Release まで出す |
-| [`bug-squad`](.claude/skills/bug-squad/) | 不具合やバグの直しを、確実にそしてスピードで。帳簿の 1 件に 1 本の担当（Agent）を着けて並列で直させる。担当の無い致命的・重いを残したまま作業を進めて終えるターンを Stop フックが差し戻す |
+| [`bug-first`](.claude/skills/bug-first/) | 何よりもバグ修正を優先させる。特に致命的なバグ、クラッシュや操作不能、破損や漏洩等は即修正版を出す。重さを決めて帳簿（docs/reports/bugs.md）と GitHub の Issue に残し、致命的は今の作業を止め、再現するテストを先に書いて直し、版を上げて Release まで出す |
+| [`bug-squad`](.claude/skills/bug-squad/) | 不具合やバグの直しを、確実にそしてスピードで。帳簿の 1 件に 1 本の担当（Agent）を着けて並列で直させる。担当の無い致命的・重いを残したまま作業を進めて終えるターンを Stop フックが差し戻す。担当の名前を書いたまま期限を過ぎた件と、Issue の無いバグも、同じフックが通さない |
 
 出す前の検証
 
@@ -194,8 +197,8 @@ PR と CI
 
 | スキル | 用途 |
 |---|---|
-| [`auto-dev`](.claude/skills/auto-dev/) | 自律的に開発を進める。時間制限と優先の指示を受け取り、止まる条件を持つ。親は取りまとめだけで、バグ探し・バグの担当・改善・開発は Agent ツールのエージェントがする。Stop フックが、エージェントが 0 本のまま終えるサイクルを差し戻す。サイクルの最初に open の Issue を読んでバグを帳簿に写し、読まないまま進むサイクルも Stop フックが差し戻す |
-| [`long-dev`](.claude/skills/long-dev/) | 終わりのない自律開発。auto-dev をルーティンで回し続け、常に自律して、常にエージェントを稼働させる。古い決まりのまま残ったルーティンの文には、フックが今の決まりを知らせる |
+| [`auto-dev`](.claude/skills/auto-dev/) | 自律的に開発を進める。時間制限と優先の指示を受け取り、止まる条件を持つ。親は取りまとめだけで、バグ探し・バグの担当・改善・開発は Agent ツールのエージェントがする。Stop フックが、エージェントが 0 本のまま終えるサイクルを差し戻す。サイクルの最初に open の Issue を読んでバグを帳簿に写し、読まないまま進むサイクルも Stop フックが差し戻す。帳簿のバグを Issue に残すツール（`issues.py file`）も持つ |
+| [`long-dev`](.claude/skills/long-dev/) | 終わりのない自律開発。auto-dev をルーティンで回し続け、常に自律して、常にエージェントを稼働させる。古い決まりのまま残ったルーティンの文には、フックが今の決まりを知らせ、文を直すまでそのターンを差し戻します（直した全文は `routine_fix.py` が出します） |
 | [`dev-report`](.claude/skills/dev-report/) | 日報・週報・月報 |
 | [`scheduler`](.claude/skills/scheduler/) | ルーティンの作成・一覧・停止と cron の決まり |
 | [`patrol`](.claude/skills/patrol/) | 自律開発を回しているリポジトリ全部の状態を 1 つの表で見る |
@@ -219,6 +222,7 @@ PR と CI
 | [`skill-sync`](.claude/skills/skill-sync/) | Ciel のスキルをリポジトリに取り込む。差分があるものだけ入れ替える |
 | [`skill-audit`](.claude/skills/skill-audit/) | 既存スキルを「発動しない / 誤爆する / 肥大化 / 干渉」で診断する |
 | [`skill-request`](.claude/skills/skill-request/) | どのセッションからでも、そのリポジトリの docs/reports/skill-requests.md にスキルの要請を書き、Ciel が集めて作る・配る・状態を書き戻す |
+| [`handoff-talk`](.claude/skills/handoff-talk/) | AI どうしが、リポジトリの専用のブランチ claude/handoff-talk を通して、引き継ぎと連絡を読み書きする。作業の木には触らない。main に入っていない作業のブランチが残っていれば知らせる。ほかの AI のツールも、ブランチの README と AGENTS.md の節から参加できる |
 | [`skill-upkeep`](.claude/skills/skill-upkeep/) | セッションを観察してスキルを直し、新しく作る。Ciel 自身の自律開発 |
 | [`repo-bootstrap`](.claude/skills/repo-bootstrap/) | リポジトリに CLAUDE.md、フック、スキル、最小の CI を一度で置く |
 
