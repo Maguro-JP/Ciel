@@ -88,6 +88,14 @@ class RunSh(unittest.TestCase):
                 with self.subTest(shell=shell, name=name):
                     self.assertEqual(self.run_sh(*args, cwd=cwd, shell=shell), self.run_sh(*args, script=self.plain, cwd=cwd, shell=shell))
 
+    def test_closed_stdin_does_not_stop_the_hook(self):
+        # 標準入力が閉じていても、起動役が終了コード 2（止める）で終わらない。フックは、空の入力を読む
+        for shell in ("sh", "bash"):
+            with self.subTest(shell=shell):
+                r = subprocess.run(f'{shell} "$RUN" hooks/echo.py 0 <&-', shell=True, capture_output=True, text=True, cwd=str(self.proj),
+                                   env=self.env(RUN=str(RUN)), timeout=30)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "out::", "err:0"))
+
     def test_large_stdin_arrives_whole(self):
         big = "あ" * 300_000  # フックの入力には、最後の返答の全文が入る
         code, out, err = self.run_sh("hooks/echo.py", "0", stdin=big)
