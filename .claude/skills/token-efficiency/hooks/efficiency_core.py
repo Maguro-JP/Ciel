@@ -72,7 +72,7 @@ def main() -> None:
 
     event = _state.read_event()
     session_id = event.get("session_id", "unknown")
-    prompt = event.get("user_input", "") or ""
+    prompt = event.get("prompt", "") or ""
 
     state = _state.load(session_id)
     state["turn"] = int(state.get("turn", 0)) + 1

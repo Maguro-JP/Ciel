@@ -102,6 +102,16 @@ class Crash(Base):
             self.assertEqual(r.stderr, "", name)
         self.assertEqual([m for m in self.metrics() if m.get("event") == "hook_error"], [])
 
+    def test_depth_request_in_prompt_field_is_recognized(self):
+        """UserPromptSubmit の入力のプロンプトは prompt の欄にある。その欄の深さの依頼で、深さの分岐に入る。"""
+        payload = {"hook_event_name": "UserPromptSubmit", "session_id": "depth", "prompt": "explain this in detail"}
+        e = dict(os.environ, HOME=str(self.homedir))
+        e.pop("TOKEN_EFFICIENCY_OFF", None)
+        r = subprocess.run([sys.executable, "-I", str(HOOKS / "efficiency_core.py")], input=json.dumps(payload),
+                           capture_output=True, text=True, timeout=60, env=e)
+        ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("詳しさを求めている", ctx)
+
     def test_off_switch(self):
         for name in NAMES:
             r = self.run_hook(name, TOKEN_EFFICIENCY_OFF="1")
