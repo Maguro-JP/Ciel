@@ -7,7 +7,9 @@
 帳簿にだけ書いたバグは、GitHub の画面から見えにくい。Issue の無い件が残っている間は、Issue に残すまで作業を終えさせない。
 
 担当で差し戻すのは、次が全部そろったとき。
-  1. 帳簿（docs/reports/bugs.md）に、重さが致命的か重いで、担当の欄が空の未修正の節か、担当が止まっている節がある（squad.py の missing）
+  1. 帳簿（docs/reports/bugs.md）に、重さが致命的か重いで、担当の欄が空の未修正・修正中の節か、担当が止まっている節がある（squad.py の missing）。
+     担当が「ユーザー」で始まり、根拠の欄と Issue の番号の両方がある節（AI には直せず、ユーザーの手が要る件）は、ここに入らない。
+     どちらかが欠けていれば入り、足りない物を足すように言う
   2. このターンに、作業をした呼び出しがある。リポジトリの中の編集（Edit、Write、MultiEdit、NotebookEdit）、帳簿の書き込み
      （bugs.py の --add と --set）、git の commit・push・merge のどれかで、成功した物だけ数える。読むだけのターン（問いへの答え、
      validate の無害な入力）は止めない。止めると、担当と関係の無い問いにも毎回差し戻しが付き、hooks-smoke.py も帳簿の中身で落ちる
@@ -150,8 +152,12 @@ def main() -> int:
         more = f" ほか {len(rest) - 1} 件" if len(rest) > 1 else ""
         kind = "致命的な" if rest[0]["重さ"].startswith("致命的") else "重い"
         what = "担当が止まっている" if squad.stalled(rest[0]) else "担当の無い"
-        say.append(f"{what}{kind}バグ（{_bf.short(rest[0])}{more}）が帳簿にある。squad.py --prompts の 1 件 1 本を Agent（run_in_background、"
-                   "isolation: worktree）で立てて --assign で帳簿に書くか（立て済みなら --assign だけ）、「🔵 担当: <着けない理由>」を 1 行足す（bug-squad）")
+        if squad.for_user(rest[0]):
+            say.append(f"ユーザーの手が要ると書いた{kind}バグ（{_bf.short(rest[0])}{more}）に、根拠の欄か Issue の番号が無い。bugs.py --set {rest[0]['id']} --evidence "
+                       "\"<止めた層の名前と、試した経路>\" と issues.py file で足すか、「🔵 担当: <理由>」を 1 行足す（bug-squad）")
+        else:
+            say.append(f"{what}{kind}バグ（{_bf.short(rest[0])}{more}）が帳簿にある。squad.py --prompts の 1 件 1 本を Agent（run_in_background、"
+                       "isolation: worktree）で立てて --assign で帳簿に書くか（立て済みなら --assign だけ）、「🔵 担当: <着けない理由>」を 1 行足す（bug-squad）")
     if lack:
         more = f" ほか {len(lack) - 1} 件" if len(lack) > 1 else ""
         say.append(f"Issue の無いバグ（{_bf.short(lack[0])}{more}）が帳簿にある。python3 .claude/skills/auto-dev/scripts/issues.py file --all で Issue に残すか、"

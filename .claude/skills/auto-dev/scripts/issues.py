@@ -14,6 +14,7 @@
   issues.py file <B-NNN> [--dry-run]       帳簿のその節の Issue を作り、節の「Issue」の欄に番号を書く
   issues.py file --all [--dry-run]         帳簿の、直していない（修正済みでも対象外でもない）節のうち、Issue の無い物を全部。1 回に作るのは 20 件まで
   issues.py fixes [--base REF] [--check]   帳簿で状態が確認待ちか修正済みに進んだ節の `Fixes #N` を 1 行ずつ出す（PR の本文に入れる行）。
+                                           対象外にした節は、帳簿に根拠の欄があるときだけ `Closes #N` を出す（無ければ出さず、1 行で知らせる）。
                                            入れ物の Issue（項目の形の節と、タイトルが「（自動）」で終わる Issue）は、閉じる語の無い `Refs #N（項目）` で出す。
                                            もう閉じている Issue は出さない。入れ物と状態は API で読み、読めないときは出して、読めなかったことを 1 行で知らせる。
                                            --check は、コミットメッセージに無い物を 1 行で知らせる（precheck の注意）
@@ -27,6 +28,7 @@
 
 file が作る Issue のタイトルは「[バグ][<重さ>] B-NNN <帳簿のタイトル>」、本文は帳簿の重さ・症状・再現の手順・知った所と帳簿の番号。
   - 二重に作らない。作る前に、そのリポジトリの Issue（open と closed）を読み、同じ帳簿の番号のタイトルがあれば、作らずにその番号を帳簿に書く。
+    2 件目からは、作る直前にも読み直す。作った直後にも読み直し、同じタイトルが 2 つあれば、番号の小さい方を帳簿に書いて、重なった方を 1 行で知らせる（閉じない）。
     番号は同じでタイトルの文が違う Issue（別のブランチが、同じ番号を別のバグに振った形）には、つながず、作りもせず、1 行で知らせる
   - 作る前に、タイトルと本文を secret-leak-check の scan.py と content-audit の audit.py の行の検査に通す。重大があれば作らず、理由を 1 行出す
   - ラベルは bug。リポジトリにあるときだけ付ける（無いラベルを付けたときの挙動は、公式の文書に書かれていない）。ラベルで弾かれたら、ラベル無しで作り直す
@@ -132,6 +134,7 @@ LINKED = "を帳簿に書きました"
 # PR の本文とコミットメッセージで Issue を閉じる語（公式の文書の 9 語。大文字と、語のあとのコロンも通る）
 CLOSES = re.compile(r"(?i)(?<![A-Za-z])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*#(\d+)")
 PROGRESSED = ("確認待ち", "修正済み")
+DROPPED = "対象外"
 
 
 class Unreadable(Exception):
@@ -715,6 +718,12 @@ def fetch_filed(repo: str) -> dict:
     return out
 
 
+def same_filed(repo: str, b: dict) -> list:
+    """その節と同じ帳簿の番号・同じタイトルの文の Issue を、今の一覧から読む（番号の小さい順）。作る直前と直後の読み直しに使う。"""
+    want = text_of(issue_title(b))
+    return sorted((i for i in fetch_filed(repo).get(b["id"], []) if text_of(str(i.get("title") or "")) == want), key=lambda i: i["number"])
+
+
 def has_label(repo: str) -> bool:
     """リポジトリにラベル（bug）があるか。確かめられないときは、無いとして進める（ラベルは飾りで、Issue を作る方が先）。"""
     try:
@@ -838,10 +847,27 @@ def cmd_file(a, root: Path, repo: str) -> int:
                 continue
             if made:
                 time.sleep(pause)  # 公式の文書: 続けて作るときは、1 秒以上の間を置く
+                # 作る直前に、もう一度読む。最初の読み出しのあとに、別のセッションが同じ節の Issue を作っていることがある
+                late = same_filed(repo, b)
+                if late:
+                    write_number(root, bugs, b["id"], late[0]["number"])
+                    linked += 1
+                    print(f"{b['id']}: 既にある Issue #{late[0]['number']}（{late[0].get('state') or '状態なし'}）{LINKED}（作る直前の読み直しで見つけた）")
+                    continue
             it = create_issue(repo, title, body, label)
             made += 1  # 作った数は、帳簿に書く前に数える（帳簿に書けなくても、Issue はある）
-            write_number(root, bugs, b["id"], it["number"])
-            print(f"{b['id']}: Issue #{it['number']} {MADE}（{cut(title, TITLE_WIDTH)}）")
+            # 作った直後にも読み直す。同時に作られて 2 つになっていたら、番号の小さい方を帳簿に書き、重なった方を知らせる（閉じない）
+            try:
+                twins = sorted({i["number"] for i in same_filed(repo, b)} | {it["number"]})
+                unread = ""
+            except Unreadable as e:
+                twins, unread = [it["number"]], f"。作ったあとの読み直しはできなかった（{str(e)[:60]}）。重なりは見ていない"
+            write_number(root, bugs, b["id"], twins[0])
+            print(f"{b['id']}: Issue #{it['number']} {MADE}（{cut(title, TITLE_WIDTH)}）{unread}")
+            if len(twins) > 1:
+                rest_twins = "、".join(f"#{n}" for n in twins[1:])
+                print(f"{b['id']}: 同じタイトルの Issue が重なった（{'、'.join(f'#{n}' for n in twins)}）。帳簿には番号の小さい #{twins[0]} を書いた。"
+                      f"{rest_twins} は閉じていない（人が見て閉じる）")
     except Unreadable:
         if made or linked:
             print(summary())  # 途中まで作った物は、作ったと出す。そのあとの失敗は、下の 1 行で出る
@@ -873,25 +899,31 @@ def fork_point(root: Path, base: str):
 
 
 def fix_numbers(root: Path, bugs, since: str) -> tuple:
-    """分かれ目のあとに、状態が確認待ちか修正済みに進んだ節の Issue。(閉じる番号の列, 入れ物の項目 {番号: [項目]})。
+    """分かれ目のあとに、状態が確認待ち・修正済み・対象外に進んだ節の Issue。
+    (閉じる行 {番号: 閉じる語}, 入れ物の項目 {番号: [項目]}, 根拠が無くて閉じる行を出さない対象外の節の番号の列)。
     入れ物の項目（「知った所」が `Issue #N の <項目>`）は、閉じる側に入れない。閉じると、ほかの項目ごと入れ物が閉じる。
-    同じ Issue を指す節がほかにもあり、それが直っていないうちは出さない（1 件を直した PR が、残りごと閉じないように）。"""
+    同じ Issue を指す節がほかにもあり、それが直っていないうちは出さない（1 件を直した PR が、残りごと閉じないように）。
+    対象外にした節は、直していないのに Issue を閉じることになるので、帳簿に根拠の欄があるときだけ出す（閉じる語は Closes）。"""
     code, old = _git(root, "show", f"{since}:{str(bugs.FILE).replace(os.sep, '/')}")
     before = {b["id"]: b for b in bugs.parse(old)} if code == 0 else {}  # 分かれ目に帳簿が無ければ、全部の節が新しい
     now = bugs.load(root)
-    out, items = [], {}
+    out, items, no_reason = {}, {}, []
     for b in now:
         number, item = bugs.issue_of(b)
         was = before.get(b["id"], {}).get("状態", "")
-        if not number or not b["状態"].startswith(PROGRESSED) or was.startswith(PROGRESSED):
+        dropped = b["状態"].startswith(DROPPED)
+        if not number or not (dropped or b["状態"].startswith(PROGRESSED)) or was.startswith(PROGRESSED + (DROPPED,)):
             continue
         if item:
             items.setdefault(number, []).append(item)
             continue
+        if dropped and not b.get("根拠"):
+            no_reason.append(b["id"])
+            continue
         shared = [x for x in now if x is not b and bugs.issue_of(x) == (number, "")]
         if all(not bugs.is_open(x) or x["状態"].startswith(PROGRESSED) for x in shared):
-            out.append(number)
-    return sorted(set(out)), items
+            out[number] = "Closes" if dropped and out.get(number) != "Fixes" else "Fixes"
+    return dict(sorted(out.items())), items, no_reason
 
 
 def issue_facts(repo: str, numbers: list) -> tuple:
@@ -920,7 +952,8 @@ def cmd_fixes(a, root: Path, repo: str) -> int:
     if since is None:
         print("Fixes: 見ていない（分かれ目のコミットが分からない。--base <ref> で渡す）")
         return 0
-    numbers, items = fix_numbers(root, bugs, since)
+    words, items, no_reason = fix_numbers(root, bugs, since)
+    numbers = list(words)
     facts, why = issue_facts(repo, numbers) if numbers else ({}, "")
     closed = [n for n in numbers if facts.get(n, (False, False))[0]]
     for n in numbers:
@@ -928,11 +961,15 @@ def cmd_fixes(a, root: Path, repo: str) -> int:
             items.setdefault(n, [])  # 項目の形でなくても、入れ物の Issue（タイトルが「（自動）」で終わる）は閉じない
     numbers = [n for n in numbers if n not in closed and n not in items]
     unread = [n for n in numbers if n not in facts]
-    note = (f"Issue の状態を読めなかった（{why[:100]}）。もう閉じている Issue と入れ物の Issue を見分けずに出した: {'、'.join(f'#{n}' for n in unread)}"
-            if unread else "")
+    notes = []
+    if unread:
+        notes.append(f"Issue の状態を読めなかった（{why[:100]}）。もう閉じている Issue と入れ物の Issue を見分けずに出した: {'、'.join(f'#{n}' for n in unread)}")
+    if no_reason:
+        notes.append(f"対象外にした節に根拠の欄が無いので、Issue を閉じる行を出していない: {'、'.join(no_reason)}（bugs.py --set <番号> --evidence \"<対象外にした根拠>\" で書く）")
+    note = "\n".join(notes)
     if not a.check:
         for n in numbers:
-            print(f"Fixes #{n}")
+            print(f"{words[n]} #{n}")
         for n in sorted(items):
             print(f"Refs #{n}" + (f"（{'、'.join(dict.fromkeys(items[n]))}）" if items[n] else ""))  # 閉じる語を付けない。入れ物は閉じない
         if note:
@@ -947,7 +984,7 @@ def cmd_fixes(a, root: Path, repo: str) -> int:
     if note:
         print(note)  # precheck は最後の行を写すので、数の行より前に出す
     if lack:
-        print(f"注意 Fixes: コミットメッセージに無い {len(lack)} 件（{'、'.join(f'Fixes #{n}' for n in lack)}）。PR の本文に入れる（issues.py fixes が行を出す）")
+        print(f"注意 Fixes: コミットメッセージに無い {len(lack)} 件（{'、'.join(f'{words[n]} #{n}' for n in lack)}）。PR の本文に入れる（issues.py fixes が行を出す）")
     else:
         print(f"Fixes: 足りない物は無い（状態が進んだ、閉じる Issue のある節 {len(numbers)} 件）")
     return 0

@@ -173,6 +173,11 @@ class Start(Base):
         self.assertEqual(len(out.splitlines()), 1)
         self.assertIn("担当が止まっている物が 1 件（B-001）", out)
         self.assertLess(len(out), 200)
+        # ユーザーの手が要る件（担当が「ユーザー」で、根拠と Issue がある）は、止まっている物に数えず、別に毎回出す
+        bugs.set_fields(self.root, "B-001", {"担当": "ユーザー（2026-01-01 10:00）", "根拠": "ツールの権限が書き換えを止めた", "Issue": "#15"})
+        out = self.start()
+        self.assertNotIn("担当が止まっている", out)
+        self.assertIn("ユーザーの手が要る物が 1 件（B-001）。AI には直せない", out)
 
 
 # ---- bug_gate.py -------------------------------------------------------------

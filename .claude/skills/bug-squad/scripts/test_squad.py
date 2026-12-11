@@ -124,6 +124,21 @@ class Stalled(Base):
         self.assertEqual(self.ids("--check", "--now", "2026-12-02 09:00"), (1, ["B-001"]))
         self.assertEqual(self.ids("--check", "--now", "2026-12-02 10:01"), (1, ["B-001", "B-002"]))
 
+    def test_a_bug_for_the_user_is_not_counted_by_time_but_is_always_shown(self):
+        """ユーザーの手が要る件は、--assign で「ユーザー」を着け、bugs.py --set --evidence で根拠を書く。期限では拾わないが、--open の最後の行に毎回出す。
+        根拠か Issue が欠けていれば、--check に出る。担当を立てても直せないので、--prompts には出さない。"""
+        self.assertEqual(self.squad("--assign", "B-002", "ユーザー（フックの書き換えが止められている）", "--now", "2026-12-03 09:00")[0], 0)
+        self.assertEqual(self.ids("--check", "--now", "2026-12-03 09:00"), (1, ["B-001", "B-002"]))   # 着けた直後でも、根拠と Issue が無ければ拾う
+        self.assertEqual(self.ids("--prompts", "--now", "2026-12-03 09:00"), (0, ["B-001"]))
+        r = subprocess.run([sys.executable, "-I", str(Path(bugs.__file__)), "--root", str(self.root), "--set", "B-002", "--issue", "15",
+                            "--evidence", "auto mode の classifier が止めた。Edit と Bash で試した"], capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ids("--check", "--now", "2027-06-01 09:00"), (1, ["B-001"]))  # 半年たっても、期限では拾わない
+        out = self.squad("--open", "--now", "2027-06-01 09:00")[1]
+        self.assertNotRegex(out, r"B-002 .*止まっている")
+        self.assertTrue(out.splitlines()[-1].startswith("ユーザーの手が要る: 1 件（B-002）"), out)
+        self.assertEqual(self.squad("--assign", "B-002", "Agent opus", "--now", "2027-06-01 09:00")[0], 1)  # 担当がいる件。2 本目は着けない
+
     def test_prompt_for_a_stalled_bug_points_at_the_earlier_work(self):
         code, out, _ = self.squad("--prompts", "--now", "2026-12-01 14:00")
         p = json.loads(out.splitlines()[0])["prompt"]
@@ -133,25 +148,27 @@ class Stalled(Base):
 
 class Check(Base):
     def test_only_unassigned_heavy_and_fatal_unfixed(self):
-        """--check はフックと同じ物（担当の無い、致命的か重いの未修正）だけを 1 件 1 行で出し、あれば 1 で終わる。"""
+        """--check はフックと同じ物（致命的か重いで、担当の欄が空の未修正・修正中）だけを 1 件 1 行で出し、あれば 1 で終わる。"""
         self.ledger(("起動しない", "致命的", "未修正"), ("検索が効かない", "重い", "未修正"), ("文言が古い", "軽い", "未修正"),
                     ("並びが逆", "重い", "修正中"), ("落ちる", "致命的", "確認待ち"), ("消えた", "致命的", "修正済み"))
         bugs.set_fields(self.root, "B-002", {"担当": f"Agent sonnet（{bugs.now()}）"})  # 着けたばかりの担当（期限の内）
         code, out, _ = self.squad("--check")
         self.assertEqual(code, 1)
-        self.assertEqual([ln.split()[0] for ln in out.splitlines()], ["B-001"])
+        # B-004 は、担当の欄が空のまま状態だけを修正中にした節。状態を書き換えただけでは、担当が着いたことにならない
+        self.assertEqual([ln.split()[0] for ln in out.splitlines()], ["B-001", "B-004"])
         bugs.set_fields(self.root, "B-001", {"担当": f"Agent opus（{bugs.now()}）"})
+        self.assertEqual(self.squad("--assign", "B-004", "親のセッション")[0], 0)
         self.assertEqual(self.squad("--check")[:2], (0, ""))
 
 
 class Prompts(Base):
     def test_one_full_prompt_per_unassigned_bug(self):
-        """--prompts は担当の無い未修正の各件に 1 行の JSON を出し、prompt に再現のテストを先に・push・帳簿の書き戻しがある。"""
-        self.ledger(("文言が古い", "軽い", "未修正"), ("起動しない", "致命的", "未修正"), ("並びが逆", "重い", "修正中"))
+        """--prompts は担当の無い未修正・修正中の各件に 1 行の JSON を出し、prompt に再現のテストを先に・push・帳簿の書き戻しがある。"""
+        self.ledger(("文言が古い", "軽い", "未修正"), ("起動しない", "致命的", "未修正"), ("並びが逆", "重い", "修正中"), ("検索が効かない", "重い", "確認待ち"))
         code, out, _ = self.squad("--prompts")
         self.assertEqual(code, 0)
         rows = [json.loads(ln) for ln in out.splitlines()]
-        self.assertEqual([r["id"] for r in rows], ["B-002", "B-001"])  # 致命的が先。修正中は出さない
+        self.assertEqual([r["id"] for r in rows], ["B-002", "B-003", "B-001"])  # 致命的が先。担当の欄が空の修正中も出す。確認待ちは出さない
         self.assertEqual(set(rows[0]), {"id", "重さ", "題", "prompt"})
         p = rows[0]["prompt"]
         for want in ("B-002", "再現するテストを先に書き", "最小の修正", "git push origin HEAD:refs/heads/claude/FIX-b-002-",
@@ -228,10 +245,30 @@ class Gate(GateBase):
         self.assertEqual(self.stop([user("出して")] + self.bash("git commit -q -m 'x' && git push origin HEAD"))[0], 2)
 
     def test_assigned_light_and_fixing_pass(self):
-        """担当のある件、軽い件、修正中の件では止めない。"""
+        """担当のある件（未修正でも修正中でも）と、軽い件では止めない。担当の欄が空のまま状態だけを修正中にした重い件は、止める。"""
         self.ledger(("検索が効かない", "重い", "未修正"), ("文言が古い", "軽い", "未修正"), ("並びが逆", "重い", "修正中"))
         bugs.set_fields(self.root, "B-001", {"担当": f"Agent sonnet（{bugs.now()}）"})
+        code, err = self.stop([user("足して")] + self.edit())
+        self.assertEqual(code, 2)
+        self.assertIn("担当の無い重いバグ（B-003 並びが逆）", err)
+        bugs.set_fields(self.root, "B-003", {"担当": f"親のセッション（{bugs.now()}）"})
         self.assertEqual(self.stop([user("足して")] + self.edit()), (0, ""))
+
+    def test_a_bug_that_needs_the_user_passes_only_with_the_reason_and_an_issue(self):
+        """AI には直せず、ユーザーの手が要る件。担当を「ユーザー」にしただけでは通さない。根拠の欄と Issue の番号の両方があれば、期限を過ぎても差し戻さない。"""
+        self.ledger(("PR を作る前の検査が、方針を読まない", "重い", "修正中"))
+        bugs.set_fields(self.root, "B-001", {"担当": "ユーザー（フックの書き換えが止められている）（2026-01-01 10:00）"})
+        code, err = self.stop([user("足して")] + self.edit())
+        self.assertEqual(code, 2)
+        self.assertEqual(len(err.splitlines()), 1)
+        self.assertIn("ユーザーの手が要ると書いた重いバグ（B-001", err)
+        self.assertIn("--evidence", err)
+        bugs.set_fields(self.root, "B-001", {"根拠": "auto mode の classifier が、フックの書き換えを止めた。Edit と Bash の 2 つの経路で試した"})
+        self.assertEqual(self.stop([user("足して")] + self.edit())[0], 2)   # Issue の番号がまだ無い
+        bugs.set_fields(self.root, "B-001", {"Issue": "#15"})
+        self.assertEqual(self.stop([user("足して")] + self.edit()), (0, ""))
+        bugs.set_fields(self.root, "B-001", {"根拠": ""})
+        self.assertEqual(self.stop([user("足して")] + self.edit())[0], 2)   # Issue の番号だけでは通さない（止めた層と試した経路が要る）
 
     def test_an_owner_past_the_limit_is_sent_back(self):
         """担当の名前を書いたまま期限を過ぎた重いバグは、担当の無い物と同じに差し戻す。番号入りの Agent を立て直せば通す。"""

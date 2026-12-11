@@ -12,6 +12,7 @@ UserPromptSubmit: ユーザーの発言に、バグの症状の言い方（落�
   - テストや Actions が落ちた話（ci-triage の場面。skill-nudge.sh が案内する）
 SessionStart: 帳簿（docs/reports/bugs.md）に、直していない致命的か重いがあるとき 1 行。帳簿が無いリポジトリでは何も出さない。
   担当の名前を書いたまま期限を過ぎた節（bug-squad の squad.py の stalled）があれば、その数を同じ行に足す。bug-squad が無いリポジトリでは数えない。
+  AI には直せず、ユーザーの手が要る件（担当が「ユーザー」で、根拠と Issue がある節）は、差し戻しでは拾わない代わりに、数を毎回この行に出す。
 
 環境変数:
   BUG_FIRST_OFF=1   止める
@@ -75,18 +76,20 @@ def report(prompt: str) -> str:
     return ""
 
 
-def stuck(root=None) -> list:
-    """担当の名前を書いたまま、期限を過ぎても状態が進んでいない節。期限と数え方は bug-squad の squad.py に 1 か所だけ置く。無ければ空。"""
+def stuck(root=None) -> tuple:
+    """(担当の名前を書いたまま、期限を過ぎても状態が進んでいない節, ユーザーの手が要る節)。
+    期限と数え方は bug-squad の squad.py に 1 か所だけ置く。無ければ、どちらも空。"""
     d = _bf.SKILL.parent / "bug-squad" / "scripts"
     if not (d / "squad.py").is_file():
-        return []
+        return [], []
     if str(d) not in sys.path:
         sys.path.insert(0, str(d))
     try:
         import squad
-        return [b for b in squad.load(Path(root) if root else Path.cwd()) if squad.stalled(b)]
+        rows = squad.load(Path(root) if root else Path.cwd())
+        return [b for b in rows if squad.stalled(b)], [b for b in rows if squad.user_hold(b)]
     except Exception:  # noqa: BLE001 数を足すだけ。相手のスキルが古い・壊れているときは、足さずに進める
-        return []
+        return [], []
 
 
 def start_line(root=None) -> str:
@@ -104,9 +107,11 @@ def start_line(root=None) -> str:
         parts.append(f"修正版の確認待ちが {len(wait)} 件（{_bf.short(wait[0])}）。聞かずに PR・マージ・Release とタグまで出す")
     if heavy:
         parts.append(f"重いバグが {len(heavy)} 件（{_bf.short(heavy[0])}）。今日の開発の最初に直す")
-    late = stuck(root)
+    late, held = stuck(root)
     if late:
         parts.append(f"担当が止まっている物が {len(late)} 件（{late[0]['id']}）。squad.py --prompts で立て直す")
+    if held:
+        parts.append(f"ユーザーの手が要る物が {len(held)} 件（{'、'.join(b['id'] for b in held[:3])}）。AI には直せない")
     return ("バグの帳簿: " + "。".join(parts) + "（bug-first）") if parts else ""
 
 

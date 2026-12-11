@@ -64,10 +64,13 @@ if method == "POST":
           "state": "open", "comments": 0, "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:00:00Z",
           "labels": [{"name": l} for l in labels], "user": {"login": "someone", "type": "User"}, "author_association": "OWNER"}
     d["items"].append(it)
+    d["items"] += d.pop("on_post_add", [])  # 同じ時に、ほかのセッションが作った Issue（作ったあとの一覧に出る）
     posts.append({"title": it["title"], "body": it["body"], "labels": labels})
     json.dump(d, open(f, "w", encoding="utf-8"), ensure_ascii=False)
     print(json.dumps(it))
     sys.exit(0)
+if d.get("get_fail_after_post") and d.get("posts"):
+    fail(d["get_fail_after_post"])
 if u.path == "repos/o/r":
     print(json.dumps({"full_name": "o/r", "has_issues": d.get("has_issues", True)}))
     sys.exit(0)
@@ -443,6 +446,29 @@ class File(FileBase):
         self.assertIn("B-029: 作りません（同じ番号でタイトルの違う Issue #151 がある", out)
         self.assertIn("--set B-029 --issue 151", out)
 
+    def test_a_twin_created_at_the_same_time_is_reported_and_the_smaller_number_is_kept(self):
+        """作った直後に読み直して、同じタイトルの Issue が 2 つあれば、番号の小さい方を帳簿に書き、重なった方を 1 行で知らせる（閉じない）。"""
+        self.serve(REAL, on_post_add=[issue(150, "[バグ][重い] B-029 並べ替えが逆になる")])
+        code, out, _ = self.run_issues("file", "B-029")
+        self.assertEqual((code, len(self.posts()), self.number_of("B-029")), (0, 1, "#150"))
+        self.assertIn("B-029: 同じタイトルの Issue が重なった（#150、#201）。帳簿には番号の小さい #150 を書いた。#201 は閉じていない", out)
+
+    def test_from_the_second_one_the_list_is_read_again_right_before_creating(self):
+        """最初の読み出しのあとに、ほかのセッションが作った Issue は、作る直前の読み直しで見つけて、作らずに番号を書く。"""
+        self.section("B-030", "検索が効かない")
+        self.serve(REAL, on_post_add=[issue(250, "[バグ][重い] B-030 検索が効かない")])
+        code, out, _ = self.run_issues("file", "--all")
+        self.assertEqual((code, [p["title"] for p in self.posts()]), (0, ["[バグ][重い] B-029 並べ替えが逆になる"]))
+        self.assertEqual((self.number_of("B-029"), self.number_of("B-030")), ("#201", "#250"))
+        self.assertIn("作る直前の読み直しで見つけた", out)
+
+    def test_the_number_is_written_even_when_the_list_cannot_be_read_again(self):
+        # 作ったあとの読み直しができなくても、作った Issue の番号は帳簿に書く。重なりを見ていないことは言う
+        self.serve(REAL, get_fail_after_post="gh: Service Unavailable (HTTP 503)")
+        code, out, _ = self.run_issues("file", "B-029")
+        self.assertEqual((code, self.number_of("B-029")), (0, "#201"))
+        self.assertIn("読み直しはできなかった", out)
+
     def test_dry_run_creates_nothing(self):
         code, out, _ = self.run_issues("file", "--all", "--dry-run")
         self.assertEqual((code, self.posts(), self.number_of("B-029")), (0, [], ""))
@@ -669,6 +695,19 @@ class Fixes(FileBase):
         out = self.fixes("--check", repo=("--repo", "o/r"))[1].splitlines()
         self.assertIn("Issue の状態を読めなかった", out[0])
         self.assertRegex(out[-1], r"^注意 Fixes: ")  # precheck が写す最後の行は、数の行のまま
+
+    def test_a_section_judged_out_of_scope_closes_its_own_issue_only_with_a_reason(self):
+        """対象外にした節は、直していないのに Issue を閉じることになる。帳簿に根拠の欄があるときだけ閉じる行を出し、無ければ出さずに知らせる。入れ物の項目は閉じない。"""
+        self.bugs.set_fields(self.root, "B-029", {"状態": "対象外"})          # 欄が #201。根拠の欄が無い
+        self.bugs.set_fields(self.root, "B-028", {"状態": "対象外", "根拠": "再現しない"})  # 入れ物の項目（Issue #103 の 2）
+        self.assertEqual(self.fixes(), (0, "Refs #103（2）"))
+        self.assertIn("対象外にした節に根拠の欄が無いので、Issue を閉じる行を出していない: B-029", self.err)
+        out = self.fixes("--check")[1].splitlines()
+        self.assertIn("B-029", out[0])
+        self.assertRegex(out[-1], r"^Fixes: 足りない物は無い")
+        self.bugs.set_fields(self.root, "B-029", {"根拠": "python3 app.py --sort new は、新しい順に並んだ。報告の版でも同じ"})
+        self.assertEqual(self.fixes(), (0, "Closes #201\nRefs #103（2）"))
+        self.assertRegex(self.fixes("--check")[1].splitlines()[-1], r"^注意 Fixes: コミットメッセージに無い 1 件（Closes #201）")
 
     def test_an_issue_shared_with_an_unfixed_section_is_not_closed(self):
         # 同じ Issue から写した節が 2 つあり、片方がまだ直っていないうちは、閉じる行を出さない
