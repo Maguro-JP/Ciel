@@ -110,6 +110,30 @@ class Check(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
+    def test_diff_sees_new_screens_that_are_not_tracked_yet(self):
+        # git diff は、まだ git add していないファイルを出さない。足した行が無いと読むと、新しく作った画面が検査から黙って抜ける
+        with tempfile.TemporaryDirectory() as d:
+            g = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True)
+            g("init", "-q", "-b", "main")
+            (Path(d) / "old.html").write_text("<p>x</p>\n", encoding="utf-8")
+            g("add", "-A")
+            g("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "a")
+            (Path(d) / "new.html").write_text('<p>x</p>\n<img src="a.png">\n', encoding="utf-8")
+            (Path(d) / "新しい画面.html").write_text('<img src="b.png">\n', encoding="utf-8")
+            (Path(d) / ".gitignore").write_text("ignored.html\n", encoding="utf-8")
+            (Path(d) / "ignored.html").write_text('<img src="c.png">\n', encoding="utf-8")  # .gitignore で外した物はコミットに入らないので見ない
+
+            def diff(base):
+                r = subprocess.run([sys.executable, "-I", str(HERE / "ui_check.py"), "--diff", base], cwd=d, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                return r.stdout
+            out = diff("HEAD")
+            self.assertIn(" new.html:2 ", out)
+            self.assertIn(" 新しい画面.html:1 ", out)
+            self.assertIn("UI 注意 2 件", out)
+            # コミットの範囲（base..head）を聞かれたときは、その範囲に無い手元のファイルを混ぜない
+            self.assertIn("UI 注意 0 件", diff("HEAD..HEAD"))
+
     def test_hook_silent_outside_any_repository(self):
         # 一時の置き場の画面は出す物ではない（B-054）。git の作業の木の中なら、これまで通り知らせる
         with tempfile.TemporaryDirectory() as d:
