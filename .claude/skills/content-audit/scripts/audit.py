@@ -17,7 +17,7 @@ private でも人は読む（共同作業者、レビュー担当、将来の公
 （正規表現は値に対して、`path:<glob>` はファイルに対して）。
 鍵やトークンは secret-leak-check の scan.py が見る。ここでは重ねて見ない。
 """
-import argparse, json, os, re, subprocess, sys
+import argparse, json, locale, os, re, subprocess, sys
 from pathlib import Path
 
 IGNORE_MARK = "content-audit: ignore"
@@ -131,15 +131,19 @@ def diff_path(line):
 DIFF_OPTS = ["--unified=0", "--no-color", "--no-ext-diff", "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/"]
 
 
-def diff_lines(out):
-    """差分の出力から、ファイルの名前の行で (名前, 0, None) を、足した行で (名前, 行番号, 中身) を順に返す。
+def diff_lines(command, *args):
+    """git diff か git show の差分から、足した行を (名前, 行番号, 中身) で順に返す。
 
     名前の行と中身の行は、行の頭ではなく差分の形で見分ける。「diff --」の見出しから最初の「@@」までにある
     行だけが名前の行で、「@@」のあとの + で始まる行は全部中身。行の頭だけで見分けると、中身が「++ b/…」の行を
     名前の行と読み違えて、続く行を別のファイルの物として飛ばし、「++」で始まる中身の行も見ない。
+    行は改行（LF）だけで分ける。行の中の改ページや単独の CR でも分けると、後ろが + で始まらない行になって
+    見落とし、CR のあとに見出しの形を書かれると、続く行を別のファイルの物として読む。text=True で受けると
+    CR が改行に直されるので、バイトで受けて自分で文字にする。
     """
+    out = subprocess.run(["git", command, *DIFF_OPTS, *args], capture_output=True).stdout
     path, ln, head = "?", 0, False
-    for line in out.splitlines():
+    for line in out.decode(locale.getpreferredencoding(False), "replace").split("\n"):
         if line.startswith("diff --"):
             head = True
         elif line.startswith("@@"):
@@ -150,7 +154,6 @@ def diff_lines(out):
             p = diff_path(line)
             if p is not None:
                 path = p
-                yield path, 0, None
         elif line.startswith("+"):
             yield path, ln, line[1:]
             ln += 1
@@ -331,13 +334,15 @@ class Audit:
         if not rng or ".." not in rng:
             out = run(["git", "ls-files", "-z", "--others", "--exclude-standard"])
             self.scan_files([f for f in out.split("\0") if f], "差分")
-        cmd = ["git", "diff", *DIFF_OPTS] + ([rng] if rng else ["HEAD"])
-        for path, ln, text in diff_lines(run(cmd)):
-            if self.allow.path_skip(path):
-                continue
-            if text is None:
-                self.scan_filename(path, "差分", STILL)
-            else:
+        rng = rng or "HEAD"
+        # ファイル名のルールは、差分に出たファイルの名前の一覧で掛ける。バイナリ・空・名前だけ変えたファイルは、足した行も
+        # 名前の行（+++）も差分に出ないので、行を読む所で掛けると抜ける。--no-renames で、名前を変えた先を足した
+        # ファイルとして受ける。消したファイル（--diff-filter=d で外す）には掛けない
+        for f in run(["git", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", rng]).split("\0"):
+            if f and not self.allow.path_skip(f):
+                self.scan_filename(f, "差分", STILL)
+        for path, ln, text in diff_lines("diff", rng):
+            if not self.allow.path_skip(path):
                 self.scan_line(text, "差分", f"{path}:{ln}", STILL)
 
     # 履歴
@@ -345,8 +350,8 @@ class Audit:
         state = seen_state(self.public)
         # 追加行
         for sha in run(["git", "rev-list", "--all"]).split():
-            for path, _, text in diff_lines(run(["git", "show", *DIFF_OPTS, "--format=", sha])):
-                if text is not None and not self.allow.path_skip(path) and Path(path).suffix.lower() not in BINARY_SUFFIX:
+            for path, _, text in diff_lines("show", "--format=", sha):
+                if not self.allow.path_skip(path) and Path(path).suffix.lower() not in BINARY_SUFFIX:
                     self.scan_line(text, "履歴", f"{sha[:8]}:{path}", state)
         # コミットメッセージと著者
         authors = {}
@@ -368,7 +373,8 @@ class Audit:
                 self.add("high", "履歴", "著者のメールアドレス", "メールアドレス", ae, state)
         # 一度でも追加されたファイル名
         present = set(run(["git", "ls-files", "-z"]).split("\0"))
-        ever = set(run(["git", "log", "-z", "--all", "--diff-filter=A", "--name-only", "--format="]).split("\0"))
+        # --no-renames で、名前を変えた先も足したファイルとして受ける（付けないと、名前だけ変えたファイルが抜ける）
+        ever = set(run(["git", "log", "-z", "--all", "--no-renames", "--diff-filter=A", "--name-only", "--format="]).split("\0"))
         for f in sorted(x for x in ever if x):
             if not self.allow.path_skip(f):
                 self.scan_filename(f, "履歴", state, exists=f in present)

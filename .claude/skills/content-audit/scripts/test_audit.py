@@ -200,6 +200,51 @@ class Fixture(unittest.TestCase):
             _, out = audit(t, "--history")
             self.assertEqual(out.count(":plus.md（履歴"), 2, out)
 
+    def test_filename_rules_without_added_lines(self):
+        # バイナリ・空・名前だけ変えたファイルは、差分に足した行が無く、名前の行（+++）も出ません。
+        # ファイル名のルールは、差分に出たファイルの名前の一覧で掛けます。消したファイルには掛けません
+        with tempfile.TemporaryDirectory() as t:
+            git(t, "init", "-q", "-b", "main")
+            Path(t, "notes.txt").write_text("中身は同じ\n")
+            Path(t, "old.pem").write_text("消す物\n")
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "first")
+            Path(t, "cert.p12").write_bytes(b"\x00\x01\x02bin\x00")
+            Path(t, ".env").write_text("")
+            git(t, "mv", "notes.txt", "secrets.txt")
+            git(t, "rm", "-q", "old.pem")
+            git(t, "add", "-A")
+            _, staged = audit(t, "--diff")
+            git(t, "commit", "-q", "-m", "second")
+            _, ranged = audit(t, "--diff", "HEAD~1..HEAD")
+            for out in (staged, ranged):
+                for n in ("cert.p12", ".env", "secrets.txt"):
+                    self.assertIn(n + "（差分", out, out)
+                self.assertNotIn("old.pem", out, out)
+            _, out = audit(t, "--history")
+            self.assertIn("secrets.txt（履歴", out, out)   # 履歴でも、名前を変えた先の名前を見ます
+
+    def test_line_breaks_inside_added_line(self):
+        # 差分の行は改行（LF）だけで分けます。行の中の改ページや単独の CR でも分けると、後ろが「+」で始まらない行に
+        # なって見落とし、CR のあとに見出しの形を書かれると、続く行を別のファイルの物として飛ばします
+        with tempfile.TemporaryDirectory() as t:
+            git(t, "init", "-q", "-b", "main")
+            Path(t, "a.md").write_text("きれい\n")
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "first")
+            Path(t, "ff.md").write_bytes(f"前\x0c担当 u1{EMAIL}\n".encode())
+            Path(t, "cr.md").write_bytes(f"前\r担当 u2{EMAIL}\n".encode())
+            fake = "前\rdiff --git a/go.sum b/go.sum\r+++ b/go.sum\r@@ -0,0 +1 @@\n"   # go.sum は見ないファイル
+            Path(t, "fake.md").write_bytes(f"{fake}担当 u3{EMAIL}\n".encode())
+            git(t, "add", "-A")
+            _, out = audit(t, "--diff")
+            for loc in ("ff.md:1（差分", "cr.md:1（差分", "fake.md:2（差分"):
+                self.assertIn(loc, out, out)
+            git(t, "commit", "-q", "-m", "second")
+            _, out = audit(t, "--history")
+            for n in ("ff.md", "cr.md", "fake.md"):
+                self.assertIn(f":{n}（履歴", out, out)
+
     def test_git_config_does_not_change_result(self):
         # 差分の出力の形を変える git の設定（名前の前の a/ と b/、色、外の差分のコマンド、かたまりをつなぐ行数）が
         # あっても、設定の無いときと同じ結果を出します。形が変わると、名前や行を読めずに「検出なし」で通ります
