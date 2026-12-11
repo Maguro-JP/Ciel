@@ -830,7 +830,9 @@ def merge_base(root, base: str) -> str:
 
 def git_diffs(root, base: str) -> list:
     """分かれ目から今の作業ツリーまでの差分（コミット済みと、まだコミットしていない物と、追跡していない新しいファイル）。"""
-    code, out = git(root, "diff", "-U0", "-M", "--no-color", "--no-ext-diff", merge_base(root, base))
+    # 名前の前の字を a/ と b/ に決める。diff.noprefix や diff.mnemonicPrefix を設定した手元では前の字が変わり、
+    # 見出しの名前を読めずに、足した行が検査から黙って抜けるため（引数は設定より優先される）
+    code, out = git(root, "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", merge_base(root, base))
     files = parse_diff(out) if code == 0 else []
     code, out = git(root, "ls-files", "-z", "--others", "--exclude-standard")
     for rel in [p for p in out.split("\0") if p] if code == 0 else []:

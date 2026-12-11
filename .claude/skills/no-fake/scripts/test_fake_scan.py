@@ -317,6 +317,21 @@ class Diff(unittest.TestCase):
         self.assertEqual(sorted((f["path"], f["id"]) for f in json.loads(out)["findings"]),
                          sorted((n, "S01") for n in names + ['app/re"named.py']))
 
+    def test_git_settings_that_change_the_name_prefix_do_not_hide_the_diff(self):
+        # diff.noprefix や diff.mnemonicPrefix を設定した手元では、差分の見出しの名前の前の字（a/ と b/）が変わる。
+        # そのまま読むと、名前を読めずに、足した行が検査から黙って抜ける
+        r = Repo({"app/a.py": "x = 1\n"})
+        r.write({"app/a.py": "x = 1\n\n\ndef more():\n    try:\n        go()\n    except Exception:\n        pass\n\n\nmore()\n"})
+        self.assertEqual(r.diff_ids(), [("S01", "重大")])
+        for conf in ("diff.noprefix", "diff.mnemonicPrefix"):
+            with self.subTest(conf=conf):
+                sh(r.dir, "git", "config", conf, "true")
+                try:
+                    got = r.diff_ids()
+                finally:
+                    sh(r.dir, "git", "config", "--unset", conf)
+                self.assertEqual(got, [("S01", "重大")])
+
     def test_lines_that_only_moved_are_not_new(self):
         r = Repo({"app/a.py": "def one():\n    try:\n        go()\n    except Exception:\n        pass\n\n\none()\n"})
         r.write({"app/a.py": "def one():\n    if ready():\n        try:\n            go()\n        except Exception:\n            pass\n\n\none()\n"})
