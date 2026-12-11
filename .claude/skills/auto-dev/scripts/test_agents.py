@@ -14,6 +14,7 @@
 import json
 import os
 import subprocess
+from datetime import datetime, timezone
 import sys
 import tempfile
 import unittest
@@ -209,6 +210,23 @@ class Plan(unittest.TestCase):
         self.assertEqual(warn["start"][0]["id"], "B-007")
         self.assertEqual([m.get("id") or m["役"] for m in warn["later"]], ["B-009", "改善", "バグ探し"])
         self.assertEqual(len(self.plan("--max", "3", "--running", "2")["start"]), 1)
+        # エージェントの予算（24 時間に立てる数）を使い切っていれば、立てずに、親が実装を続ける
+        stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        rows = []
+        for i in range(6):
+            rows.append({"type": "assistant", "timestamp": stamp, "message": {"content": [
+                {"type": "tool_use", "id": f"t{i}", "name": "Agent", "input": {"model": "opus", "effort": "low"}}]}})
+            rows.append({"type": "user", "timestamp": stamp, "message": {"content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": "ok"}]},
+                         "toolUseResult": {"agentId": f"a{i}", "resolvedModel": "claude-opus-5-5"}})
+        spent = Path(self.tmp.name) / "spent.jsonl"
+        spent.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        os.environ["AGENT_BUDGET_TRANSCRIPT"] = str(spent)
+        try:
+            used_up = self.plan("--max", "8", *task)
+        finally:
+            del os.environ["AGENT_BUDGET_TRANSCRIPT"]
+        self.assertEqual(used_up["start"], [])
+        self.assertIn("エージェントの予算", "\n".join(used_up["notes"]))
         skipped = self.plan("--max", "8", "--skip", "バグ探し,改善")
         self.assertNotIn("バグ探し", [m["役"] for m in skipped["start"]])
 
