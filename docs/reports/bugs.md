@@ -737,24 +737,24 @@
 
 ## B-062 docs/PERMISSIONS.md の「方針のファイルはまだ無い」が、実物（.claude/policy にファイルがある）と食い違う
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-12 00:37
 - 知った所: Issue #103 の Z3
 - 症状: docs/PERMISSIONS.md の「方針のファイルはまだ無い」が、実物（.claude/policy にファイルがある）と食い違う
 - 再現の手順: docs/PERMISSIONS.md の 23 行の辺りと、ls .claude/policy を見比べる
-- 直したコミット:
+- 直したコミット: d049bae
 - 修正版:
 - 直した日:
 - 担当: 修正 B-062 PERMISSIONS.md の食い違い（2026-12-12 00:40）
 
 ## B-063 docs/GUIDELINES.md の構成の図のパスが .claude/.claude/skills/ と二重になっている
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-12 00:37
 - 知った所: Issue #103 の Z4
 - 症状: docs/GUIDELINES.md の構成の図のパスが .claude/.claude/skills/ と二重になっている
 - 再現の手順: docs/GUIDELINES.md の 37 行の辺りを読む
-- 直したコミット:
+- 直したコミット: 6520b3c
 - 修正版:
 - 直した日:
 - 担当: 修正 B-063 GUIDELINES.md の二重のパス（2026-12-12 00:40）
