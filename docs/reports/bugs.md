@@ -997,13 +997,13 @@
 
 ## B-082 ja-proofread の proofread.py と code-check の common.py が、++ で始まる中身の行と diff.noprefix の設定で、ファイルの名前を読み違える
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 確認待ち
 - 見つけた日: 2026-12-12 01:05
 - 知った所: B-073 の担当の報告（2026-12-12。一時のリポジトリで再現）
 - Issue: #131
 - 症状: ja-proofread の proofread.py と code-check の common.py が、++ で始まる中身の行と diff.noprefix の設定で、ファイルの名前を読み違える
 - 再現の手順: 一時のリポジトリで、++ b/ で始まる行を足した差分と、diff.noprefix を true にした差分を、proofread.py と common.py の差分の読み手に渡す
-- 直したコミット:
+- 直したコミット: c8c2efb
 - 修正版:
 - 直した日:
 - 担当: 修正 B-073 の担当（続き 3）（2026-12-12 01:05）
