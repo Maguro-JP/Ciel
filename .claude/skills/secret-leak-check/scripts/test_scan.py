@@ -102,6 +102,36 @@ class Scan(unittest.TestCase):
         code, out = self.scan("--diff", "HEAD..HEAD")
         self.assertEqual(code, 0, out)
 
+    def keys_are_reported_under_their_own_names(self, names):
+        # git は、日本語や引用符のある名前に引用符を付け、空白のある名前の後ろにタブを付けて出す。そのまま読むと、
+        # ファイルを開けずに飛ばすか、直前のファイルの名前で出て、鍵のあるファイルが分からなくなる
+        for n in names:
+            try:
+                self.write(n, f"token: {KEY}\n")
+            except OSError:
+                self.skipTest(f"この環境では {n!r} という名前のファイルを作れない")
+        self.git("add", "-A")
+        total = f"重大 {len(names)} / 注意 0"
+        for mode in ("--tree", "--diff"):
+            with self.subTest(mode=mode):
+                code, out = self.scan(mode)
+                self.assertEqual(code, 1, out)
+                self.assertIn(total, out)
+                for n in names:
+                    self.assertIn(f" {n}:1\n", out)
+        self.git("commit", "-q", "-m", "add keys")
+        code, out = self.scan("--history")
+        self.assertEqual(code, 1, out)
+        self.assertIn(total, out)
+        for n in names:
+            self.assertIn(f":{n}\n", out)
+
+    def test_a_key_in_a_file_with_a_japanese_name_or_a_space_is_reported_under_its_own_name(self):
+        self.keys_are_reported_under_their_own_names(["設定.txt", "a b.py", "設定 2.txt"])
+
+    def test_a_key_in_a_file_with_a_quote_a_backslash_or_a_newline_is_reported_under_its_own_name(self):
+        self.keys_are_reported_under_their_own_names(['q"uote.txt', "back\\slash.txt", "new\nline.txt"])
+
 
 if __name__ == "__main__":
     unittest.main()

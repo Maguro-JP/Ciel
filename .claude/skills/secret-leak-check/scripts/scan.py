@@ -145,14 +145,40 @@ def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True, errors="replace").stdout
 
 
+def ls_files(*args):
+    """git ls-files の一覧。-z で受けるのは、日本語などの名前に git が引用符を付けて出し、その名前では開けなくなるため。"""
+    return [f for f in run(["git", "ls-files", "-z", *args]).split("\0") if f]
+
+
 def untracked():
     """まだ git add していないファイル。次の git add でコミットに入るので、追跡している物と同じに見る。
 
-    .gitignore で外した物はコミットに入らないので除く。-z で受けるのは、日本語などの名前に
-    git が引用符を付けて出し、その名前では開けなくなるため。
+    .gitignore で外した物はコミットに入らないので除く。
     """
-    out = run(["git", "ls-files", "-z", "--others", "--exclude-standard"])
-    return [f for f in out.split("\0") if f]
+    return ls_files("--others", "--exclude-standard")
+
+
+C_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r", b"t": b"\t", b"v": b"\v"}
+
+
+def added_path(line):
+    """差分の「+++ b/名前」の行から、ファイルの名前を返す。その行でなければ None。
+
+    git は、日本語・引用符・バックスラッシュ・改行のある名前を "b/\\350\\250\\255.txt" の形（C の書き方、
+    バイトは 8 進）で出し、空白のある名前の後ろにはタブを付ける。そのまま読むと、名前の行を見落として
+    直前のファイルの名前で報告することになるので、元の名前に戻す。
+    """
+    if line.endswith("\t"):
+        line = line[:-1]
+    if line.startswith("+++ b/"):
+        return line[6:]
+    if line.startswith('+++ "b/') and line.endswith('"'):
+        raw = re.sub(rb"\\([0-7]{3}|.)",
+                     lambda m: bytes([int(m.group(1), 8)]) if len(m.group(1)) == 3
+                     else C_ESCAPES.get(m.group(1), m.group(1)),
+                     line[7:-1].encode("utf-8", "replace"))
+        return raw.decode("utf-8", "replace")
+    return None
 
 
 def iter_files(files, globs):
@@ -167,7 +193,7 @@ def iter_files(files, globs):
 
 
 def iter_tree(globs):
-    files = run(["git", "ls-files"]).splitlines()
+    files = ls_files()
     if files:
         files += untracked()
     else:
@@ -183,8 +209,8 @@ def iter_diff(globs, rng=None):
     cmd = ["git", "diff", "--unified=0"] + ([rng] if rng else ["HEAD"])
     path, ln = "?", 0
     for line in run(cmd).splitlines():
-        if line.startswith("+++ b/"):
-            path = line[6:]
+        if (p := added_path(line)) is not None:
+            path = p
         elif line.startswith("@@"):
             m = re.search(r"\+(\d+)", line)
             ln = int(m.group(1)) if m else 0
@@ -197,8 +223,8 @@ def iter_diff(globs, rng=None):
 def iter_history(globs):
     for sha in run(["git", "rev-list", "--all"]).split():
         for line in run(["git", "show", "--unified=0", "--format=", sha]).splitlines():
-            if line.startswith("+++ b/"):
-                path = line[6:]
+            if (p := added_path(line)) is not None:
+                path = p
             elif line.startswith("+") and not line.startswith("+++"):
                 if not ignored(locals().get("path", "?"), globs):
                     yield f"{sha[:8]}:{locals().get('path','?')}", 0, line[1:]
