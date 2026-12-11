@@ -13,6 +13,12 @@
 ❓ が 1 ターンに 2 つ以上、訂正への返事に反論の形、指示が 2 つ以上あるのに ★ も ↩ も無い返事、も差し戻す。
 返答ごとの数は metrics.jsonl に残し、週の報告（skill-upkeep）が読む。
 
+読んだファイルの中の文は、その操作をした結果ではない。テストのソースや帳簿には「successfully merged」「12 passed」「OK」の文があり、
+読んだだけで根拠に数えると、根拠の無い完了が通る。根拠に数えるのは、操作をしたツールの結果（Bash、MCP、通知を読むツールなど）と、
+出力のファイル（ログ、裏で動かしたコマンドの出力、一時の場所のファイル）を読んだ結果だけ。Read・Grep・Glob でソースを読んだ結果、
+Edit・Write の結果、ファイルを見るだけの Bash（cat、head、tail、sed -n、grep、echo だけのコマンド）の出力は、根拠に数えない。
+見た・直したの根拠は、呼んだツールの名前なので、今までどおり。
+
 担当（Agent ツールのエージェント、子のセッション）の報告は、主張であって根拠ではない。Agent の結果の文と、届いた報告の文（origin が peer の行）は、
 ツールの出力に数えない。Agent を呼んだだけでは、見た・確認したの根拠にもしない。
 報告が届いたあとに書いた完了の語は、届いたあとの自分のツールの出力と照合する（取り込んだあとに、自分で 1 回確かめる）。
@@ -111,6 +117,14 @@ FUTURE = re.compile(r"来たら|届いたら|出たら|通ったら|落ちたら
 PUSHBACK = re.compile(r"しかし|ただし|とはいえ|おすすめしません|お勧めしません|の方が良い|のほうが良い|べきではない|やめた方が|やめたほうが|反対です|賛成できません|AI の判断で|私の判断で")
 OUT_LIMIT = 400_000  # 照合するツールの出力の上限（文字）
 AGENT_TOOLS = {"Agent", "Task"}  # Task は、同じツールの前の名前
+READ_TOOLS = {"Read", "Grep", "NotebookRead"}
+NO_RESULT_TOOLS = {"Glob", "LS", "Edit", "Write", "MultiEdit", "NotebookEdit"}  # 結果が、ファイルの名前か、書いた中身の一部
+# 出力のファイル。ログ、裏で動かしたコマンドの出力、一時の場所のファイル。これを読んだ結果は、操作の結果として数える
+OUTPUT_FILE = re.compile(r"(?:^|[/\s\"'=])(?:tmp|temp|scratchpad|tasks)/|\.(?:log|out|output)(?![\w.])", re.I)
+# ファイルを見るだけのコマンドと、文を出すだけのコマンド。ほかの物と並んでいなければ、出力はファイルの中身か、自分で書いた文
+VIEWER = re.compile(r"(?:cat|head|tail|less|more|nl|strings|grep|egrep|fgrep|rg|ag|echo|printf|sed\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*n)(?=\s|$)")
+NEUTRAL = re.compile(r"(?:cd|ls|wc|sort|uniq|cut|tr|true|pwd)(?=\s|$)|:$|\w+=\S*$")
+SHELL_QUOTED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
 # 担当の報告を、報告として伝える形。この形があれば、根拠が担当の報告にしか無い完了の語を通す
 RELAYED = re.compile(r"(?:担当|エージェント|子のセッション)(?:から)?の報告(?:では|によると|によれば|どおり|の通り|のとおり)")
 RELAY_FIX = "報告が届いたあとに自分で確かめた出力（テストの実行、git log など）を足すか、「担当の報告では」と書いて伝える"
@@ -153,6 +167,25 @@ def is_human(e: dict, c) -> bool:
     if kind:
         return kind == "human"
     return not NOT_HUMAN.search(text_of(c))
+
+
+def is_evidence(name, inp: dict) -> bool:
+    """ツールの結果を、完了の語の根拠に数えるか。読んだファイルの中の文は、その操作をした結果ではない。
+
+    名前の分からない呼び出しと、ここに無いツールは、数える（見ない側に倒さず、偽の差し戻しを増やさない）。
+    """
+    if name in NO_RESULT_TOOLS:
+        return False
+    if name in READ_TOOLS:
+        return bool(OUTPUT_FILE.search(" ".join(str(inp.get(k, "")) for k in ("file_path", "path", "notebook_path"))))
+    if name != "Bash":
+        return True
+    cmd = str(inp.get("command", ""))
+    # 引用の中の区切り（grep の「a\|b」）で分けないように、引用を空にしてから分ける
+    parts = [x.strip() for x in re.split(r"\|\||&&|[;|\n]", SHELL_QUOTED.sub('""', cmd)) if x.strip()]
+    if not parts or not all(VIEWER.match(x) or NEUTRAL.match(x) for x in parts) or not any(VIEWER.match(x) for x in parts):
+        return True  # 動かす物が並んでいる。出力は、その結果
+    return bool(OUTPUT_FILE.search(cmd))
 
 
 def launched(e: dict, text: str) -> bool:
@@ -217,11 +250,12 @@ def this_turn(path: str, whole: bool = False):
                     if not (isinstance(x, dict) and x.get("type") == "tool_result"):
                         continue
                     text = result_text([x])
-                    if names.get(x.get("tool_use_id")) in AGENT_TOOLS:
+                    name, inp = names.get(x.get("tool_use_id"), (None, {}))
+                    if name in AGENT_TOOLS:
                         if not launched(e, text):
                             reports.append(text)
                             cut = [len(texts), len(outs), set()]
-                    else:
+                    elif is_evidence(name, inp):
                         outs.append(text)
             continue
         if e.get("type") != "assistant":
@@ -233,7 +267,7 @@ def this_turn(path: str, whole: bool = False):
                     if cut is not None:
                         cut[2].add(str(x.get("name", "")))
                     if isinstance(x.get("id"), str):
-                        names[x["id"]] = str(x.get("name", ""))
+                        names[x["id"]] = (str(x.get("name", "")), x["input"] if isinstance(x.get("input"), dict) else {})
         t = text_of(c)
         if t.strip():
             texts.append(t)

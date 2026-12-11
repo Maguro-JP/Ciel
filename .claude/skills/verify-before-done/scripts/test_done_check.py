@@ -495,5 +495,79 @@ class AgentReports(unittest.TestCase):
         self.assertEqual(self.handback(look, "テストが通りました。tests/a.py", agent_id="agent-abc123")[0], 2)
 
 
+SOURCE = 'MERGED = json.dumps({"merged": True, "message": "Pull Request successfully merged"})\n# 12 passed\nself.assertEqual(code, 0)  # OK\n'
+CLAIMS = ("🔵 PR #3 をマージしました。", "🔵 テストが通りました。tests/a.py")
+
+
+class ReadIsNotAResult(unittest.TestCase):
+    """読んだファイルの中の文は、その操作をした結果ではない（B-083）。
+
+    テストのソースや帳簿には「successfully merged」「12 passed」「OK」の文がある。読んだだけで、マージした・通ったの根拠に数えると、
+    根拠の無い完了が通る。根拠に数えるのは、操作をしたツールの結果と、出力のファイル（ログ、裏で動かしたコマンドの出力）を読んだ結果。
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.n = 0
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def stop(self, rows):
+        self.n += 1
+        t = self.dir / f"t{self.n}.jsonl"
+        write_rows(t, [{"type": "user", "message": {"content": "表を直して"}}, *rows])
+        env = dict(os.environ, DONE_CHECK_STATE=str(self.dir / "state"))
+        env.pop("DONE_CHECK_OFF", None)
+        r = subprocess.run([sys.executable, "-I", str(HOOK)], capture_output=True, text=True, env=env,
+                           input=json.dumps({"hook_event_name": "Stop", "transcript_path": str(t), "stop_hook_active": False, "session_id": f"r{self.n}"}))
+        return r.returncode, r.stderr
+
+    def test_file_content_that_was_only_read_is_not_evidence(self):
+        reads = {"Read でソースを読む": use("c1", "Read", file_path="/repo/tests/test_gates.py"),
+                 "Grep でソースを探す": use("c1", "Grep", pattern="merged", path="tests"),
+                 "sed -n でソースを見る": use("c1", "Bash", command="sed -n 1,110p .claude/skills/common-sense/scripts/test_gates.py"),
+                 "grep と tail で帳簿を見る": use("c1", "Bash", command="grep -n \"^## B-0\\|merged\" docs/reports/bugs.md | tail -30"),
+                 "cd して cat": use("c1", "Bash", command="cd /repo && cat tests/test_gates.py"),
+                 "Edit の結果に出るファイルの一部": use("c1", "Edit", file_path="/repo/tests/test_gates.py", old_string="a", new_string="b"),
+                 "echo で書いただけの文": use("c1", "Bash", command="echo \"12 passed, successfully merged\"")}
+        for name, call in reads.items():
+            for claim in CLAIMS:
+                with self.subTest(name=name, claim=claim):
+                    self.assertEqual(self.stop([call, res("c1", SOURCE), said(claim)])[0], 2)
+
+    def test_results_of_the_operation_are_still_evidence(self):
+        ran = {"テストを動かした出力": (use("c1", "Bash", command="python3 -m pytest -q 2>&1 | tail -3"), "12 passed in 0.5s"),
+               "裏で動かした出力のファイルを Read で読む": (use("c1", "Read", file_path="/tmp/claude-0/x/tasks/b1.output"), "12 passed in 0.5s\nexit=0"),
+               "ログを tail で読む": (use("c1", "Bash", command="D=/tmp/x/scratchpad; tail -3 $D/t_done.log"), "12 passed in 0.5s\nexit=0"),
+               "ログを cat で読む": (use("c1", "Bash", command="cat build/test.log"), "Ran 7 tests\n\nOK"),
+               "ログを Grep で探す": (use("c1", "Grep", pattern="passed", path="/tmp/x/run_tests.log"), "12 passed in 0.5s"),
+               "動かして、結果を echo する": (use("c1", "Bash", command="./scripts/validate.sh > /dev/null; echo exit=$?"), "exit=0"),
+               "名前の分からないツール": ({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {}}]}}, "12 passed")}
+        for name, (call, out) in ran.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.stop([call, res("c1", out), said(CLAIMS[1])]), (0, ""))
+        merged = [use("c1", "Bash", command="gh api -X PUT repos/o/r/pulls/3/merge --jq .merged"), res("c1", '{"merged": true}')]
+        self.assertEqual(self.stop([*merged, said(CLAIMS[0])]), (0, ""))
+
+    def test_reading_still_backs_a_look_or_edit_claim(self):
+        # 読んだ・直したの根拠は、呼んだツールの名前。出力の中身ではないので、今までどおり通る
+        self.assertEqual(self.stop([use("c1", "Read", file_path="/repo/a.py"), res("c1", "x = 1"), said("🔵 a.py を確認しました。")]), (0, ""))
+        self.assertEqual(self.stop([use("c1", "Edit", file_path="/repo/a.py"), res("c1", "updated"), said("🔵 a.py を直しました。")]), (0, ""))
+
+    def test_agents_report_is_checked_the_same_way(self):
+        main = self.dir / "sess.jsonl"
+        write_rows(main, [{"type": "user", "message": {"content": "親の発言"}}])
+        rows = [{"type": "user", "message": {"content": "表を直す担当です。"}}, use("c1", "Read", file_path="/repo/tests/test_gates.py"), res("c1", SOURCE)]
+        write_rows(self.dir / "sess" / "subagents" / "agent-abc123.jsonl", [dict(r, isSidechain=True) for r in rows])
+        env = dict(os.environ, DONE_CHECK_STATE=str(self.dir / "state"))
+        payload = {"hook_event_name": "PreToolUse", "tool_name": "SubagentHandback", "tool_input": {"message": "PR #3 をマージしました。"},
+                   "transcript_path": str(main), "agent_id": "abc123", "agent_type": "general-purpose", "session_id": "s1"}
+        r = subprocess.run([sys.executable, "-I", str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("マージの結果が無い", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
