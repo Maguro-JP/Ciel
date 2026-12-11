@@ -139,5 +139,19 @@ class Check(unittest.TestCase):
         self.assertEqual(self.rows(data)["鍵"]["状態"], "NG")
 
 
+class CielDefault(unittest.TestCase):
+    def test_default_is_the_clone_holding_the_script(self):
+        # 別の場所に置いた clone で CIEL_ROOT が無いとき、決め打ちの場所ではなく自分の clone を Ciel とみなす
+        d = Path(tempfile.mkdtemp())
+        dest = d / ".claude" / "skills" / "repo-management" / "scripts"
+        dest.mkdir(parents=True)
+        (dest / "repo_check.py").write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k != "CIEL_ROOT"}
+        r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import repo_check; print(repo_check.CIEL)", str(dest)],
+                           capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(Path(r.stdout.strip()).resolve(), d.resolve())
+
+
 if __name__ == "__main__":
     unittest.main()

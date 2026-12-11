@@ -8,7 +8,7 @@
 バグやクラッシュ・不具合や脆弱性・情報の扱いや漏洩（code-check の 3 本）。
 
 使い方: repo_check.py [root] [--md OUT] [--json]
-  検査のスクリプトは <root>/.claude/skills/ を先に見て、無ければ $CIEL_ROOT/.claude/skills/（既定 /home/user/Ciel）を使う
+  検査のスクリプトは <root>/.claude/skills/ を先に見て、無ければ $CIEL_ROOT/.claude/skills/（既定はこのスクリプトを置いた clone）を使う
 終了コード: 鍵の段が NG（秘密情報を検出）か、code-check の 3 段に重大があるときだけ 1
 """
 
@@ -21,7 +21,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-CIEL = Path(os.environ.get("CIEL_ROOT", "/home/user/Ciel"))
+CIEL = Path(os.environ["CIEL_ROOT"]) if os.environ.get("CIEL_ROOT") else Path(__file__).resolve().parents[4]
 JST = timezone(timedelta(hours=9))
 JUNK = re.compile(r"(^|/)(__pycache__|\.DS_Store|Thumbs\.db|\.pytest_cache|\.mypy_cache|node_modules)(/|$)|\.(pyc|pyo|orig|rej|log|tmp|swp)$")
 
