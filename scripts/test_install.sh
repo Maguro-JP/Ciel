@@ -73,6 +73,21 @@ check_dir "絶対パスはそのまま" "$ABS/.claude/skills/$SKILL"
 run_install "reldest"
 check_dir "相対パスは呼び出し元基準" "$CALLER/reldest/.claude/skills/$SKILL"
 
+echo "== 空白を含む行き先とスクリプトの権限 =="
+SPACED="$WORK/Work Projects"
+# 実在する実行スクリプト付きのスキルで、コピーだけの部分成功を合格にしない。
+if (cd "$CALLER" && HOME="$FAKE_HOME" bash "$INSTALL" research-to-tech "$SPACED" >/dev/null); then
+  echo "  ok   空白を含む行き先へのインストールが成功"
+else
+  echo "  NG   空白を含む行き先へのインストールが失敗"
+  fails=$((fails+1))
+fi
+check_dir "空白を保ってスキルを置く" "$SPACED/.claude/skills/research-to-tech"
+if [ ! -x "$SPACED/.claude/skills/research-to-tech/scripts/knowledge.py" ]; then
+  echo "  NG   置いたスクリプトを実行できない"
+  fails=$((fails+1))
+fi
+
 if [ "$fails" -gt 0 ]; then
   echo "NG: $fails 件失敗"
   exit 1

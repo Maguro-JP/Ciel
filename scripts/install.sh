@@ -63,7 +63,7 @@ for n in $names; do
   fi
   rm -rf "${target:?}/$n"
   cp -r "$SRC/$n" "$target/$n"
-  find "$target/$n" -name '*.py' -o -name '*.sh' | xargs -r chmod +x
+  find "$target/$n" -type f \( -name '*.py' -o -name '*.sh' \) -exec chmod +x {} +
   echo "置きました: $target/$n"
 done
 
@@ -74,5 +74,5 @@ case "$target" in
     echo "スマホや Web のセッションには引き継がれません。" ;;
   *)
     echo "コミットすると、そのリポジトリでどの環境からでも使えます。"
-    echo "  git -C ${dest%/} add .claude/skills && git -C ${dest%/} commit -m 'スキルを追加'" ;;
+    printf "  git -C %q add .claude/skills && git -C %q commit -m 'スキルを追加'\n" "${dest%/}" "${dest%/}" ;;
 esac
