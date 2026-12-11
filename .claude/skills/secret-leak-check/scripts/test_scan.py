@@ -132,6 +132,46 @@ class Scan(unittest.TestCase):
     def test_a_key_in_a_file_with_a_quote_a_backslash_or_a_newline_is_reported_under_its_own_name(self):
         self.keys_are_reported_under_their_own_names(['q"uote.txt', "back\\slash.txt", "new\nline.txt"])
 
+    def test_an_added_line_that_looks_like_a_diff_header_is_read_as_content(self):
+        # 足した行の中身が「++」で始まると、差分では「+++」で始まる。名前の行と取り違えると、その行の鍵を飛ばし、
+        # 中身に書いた名前（検査から外れる .png など）で、続く行の鍵も見えなくなる
+        cases = {"++ で始まる行": f'x = 1\n++ TOKEN = "{KEY}"\n',
+                 "++ b/名前 の行": f'x = 1\n++ b/x.png\nTOKEN = "{KEY}"\n',
+                 "CR で切った見出し": f'x = 1\ny\rdiff --git a/x.png b/x.png\r+++ b/x.png\r@@ -0,0 +1 @@\nTOKEN = "{KEY}"\n'}
+        for what, text in cases.items():
+            with self.subTest(what=what):
+                self.tearDown()
+                self.setUp()  # 履歴に前の場合の鍵を残さない
+                (self.repo / "a.py").write_bytes(text.encode("utf-8"))
+                code, out = self.scan("--diff")
+                self.assertEqual(code, 1, out)
+                self.assertIn(" a.py:", out)
+                self.commit(what)
+                code, out = self.scan("--history")
+                self.assertEqual(code, 1, out)
+                self.assertIn(":a.py\n", out)
+
+    def test_the_git_settings_of_the_user_do_not_change_what_is_read(self):
+        # 差分の形は git の設定で変わる（名前の前の b/ が無い・別の字になる、色の記号が付く、外の diff に差し替わる）。
+        # 設定のある人の手元でだけ、鍵が「検出なし」になったり、ファイルの名前が「?」になったりしない
+        settings = (("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true"), ("color.ui", "always"), ("diff.external", "true"))
+        self.write("a.py", f'x = 1\nTOKEN = "{KEY}"\n')
+        for name, value in settings:
+            with self.subTest(mode="--diff", setting=name):
+                self.git("config", name, value)
+                code, out = self.scan("--diff")
+                self.git("config", "--unset", name)
+                self.assertEqual(code, 1, out)
+                self.assertIn(" a.py:2\n", out)
+        self.commit("add key")
+        for name, value in settings:
+            with self.subTest(mode="--history", setting=name):
+                self.git("config", name, value)
+                code, out = self.scan("--history")
+                self.git("config", "--unset", name)
+                self.assertEqual(code, 1, out)
+                self.assertIn(":a.py\n", out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,7 @@
 検出があれば終了コード 1。誤検知は行末に `secret-leak-check: ignore` を書くか、
 .secretignore に glob を並べて抑止する。
 """
-import argparse, math, re, subprocess, sys, os
+import argparse, locale, math, re, subprocess, sys, os
 from pathlib import Path
 
 # ---- ルール ---------------------------------------------------------------
@@ -181,6 +181,35 @@ def added_path(line):
     return None
 
 
+# 差分の形は git の設定で変わる。色の記号、外の diff、名前の前の字（diff.noprefix、diff.mnemonicPrefix）を、
+# 設定に関わらず同じ形にそろえる。そろえないと、設定のある人の手元でだけ、足した行や名前の行を読めなくなる
+DIFF_FORMAT = ["--unified=0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]
+
+
+def iter_added(command, *args):
+    """git diff か git show の差分から、足した行を (名前, 行の番号, 中身) で返す。
+
+    名前の行（+++ b/名前）は、ファイルごとの見出し（diff --git）から最初の @@ までにだけ出る。@@ のあとの
+    「+」で始まる行は、「+++」で始まっていても足した行の中身。場所で見分けないと、「++」で始まる中身を名前の行
+    として飛ばし、中身に書かれた名前で、続く行を別のファイルの物として読んでしまう。
+    行は改行（LF）だけで分ける。中身にある CR などで分けると、行の途中から後ろを見出しに見せられる。
+    """
+    out = subprocess.run(["git", command, *DIFF_FORMAT, *args], capture_output=True).stdout
+    path, ln, in_hunk = "?", 0, False
+    for line in out.decode(locale.getpreferredencoding(False), "replace").split("\n"):
+        if line.startswith("diff --"):
+            in_hunk = False
+        elif line.startswith("@@"):
+            m = re.search(r"\+(\d+)", line)
+            ln, in_hunk = (int(m.group(1)) if m else 0), True
+        elif not in_hunk:
+            p = added_path(line)
+            path = path if p is None else p
+        elif line.startswith("+"):
+            yield path, ln, line[1:]
+            ln += 1
+
+
 def iter_files(files, globs):
     for f in files:
         if ignored(f, globs):
@@ -206,28 +235,16 @@ def iter_diff(globs, rng=None):
     # コミットの範囲（base..head）を聞かれたときは、その範囲に無い手元のファイルを混ぜない
     if not rng or ".." not in rng:
         yield from iter_files(untracked(), globs)
-    cmd = ["git", "diff", "--unified=0"] + ([rng] if rng else ["HEAD"])
-    path, ln = "?", 0
-    for line in run(cmd).splitlines():
-        if (p := added_path(line)) is not None:
-            path = p
-        elif line.startswith("@@"):
-            m = re.search(r"\+(\d+)", line)
-            ln = int(m.group(1)) if m else 0
-        elif line.startswith("+") and not line.startswith("+++"):
-            if not ignored(path, globs):
-                yield path, ln, line[1:]
-            ln += 1
+    for path, ln, line in iter_added("diff", rng or "HEAD"):
+        if not ignored(path, globs):
+            yield path, ln, line
 
 
 def iter_history(globs):
     for sha in run(["git", "rev-list", "--all"]).split():
-        for line in run(["git", "show", "--unified=0", "--format=", sha]).splitlines():
-            if (p := added_path(line)) is not None:
-                path = p
-            elif line.startswith("+") and not line.startswith("+++"):
-                if not ignored(locals().get("path", "?"), globs):
-                    yield f"{sha[:8]}:{locals().get('path','?')}", 0, line[1:]
+        for path, _, line in iter_added("show", "--format=", sha):
+            if not ignored(path, globs):
+                yield f"{sha[:8]}:{path}", 0, line
 
 
 def main():
