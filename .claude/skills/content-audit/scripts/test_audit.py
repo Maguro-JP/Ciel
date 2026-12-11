@@ -134,6 +134,36 @@ class Fixture(unittest.TestCase):
             git(self.d, "rm", "-q", "-f", "--cached", "new.md")
             (self.d / "new.md").unlink()
 
+    def test_diff_sees_untracked(self):
+        # まだ git add していないファイルは git diff に出ませんが、次の git add でコミットに入るので --diff でも見ます
+        (self.d / "メモ.md").write_text(f"追加 {EMAIL}\n")
+        (self.d / "new.key").write_text("k")
+        try:
+            code, out = audit(self.d, "--diff")
+            self.assertEqual(code, 1, out)
+            self.assertIn("メモ.md:1（差分", out)          # 日本語の名前でも開けます
+            self.assertIn("new.key（差分", out)            # ファイル名のルールも掛かります
+            self.assertNotIn("bad.md", out)                # 変えていない追跡済みのファイルは出しません
+        finally:
+            (self.d / "メモ.md").unlink()
+            (self.d / "new.key").unlink()
+
+    def test_diff_untracked_boundaries(self):
+        # 足すのは、コミットに入りうる物と、作業ツリーとの比較のときだけです
+        (self.d / "メモ.md").write_text(f"追加 {EMAIL}\n")
+        (self.d / "skip.md").write_text(f"追加 {EMAIL}\n")
+        (self.d / ".gitignore").write_text("skip.md\n")
+        try:
+            _, out = audit(self.d, "--diff")
+            self.assertIn("メモ.md:1（差分", out)
+            self.assertNotIn("skip.md", out)               # .gitignore で外した物はコミットに入りません
+            code, out2 = audit(self.d, "--diff", "HEAD~1..HEAD")
+            self.assertEqual(code, 0, out2)                # コミットの範囲には、手元のファイルを混ぜません
+            self.assertNotIn("メモ.md", out2)
+        finally:
+            for n in ("メモ.md", "skip.md", ".gitignore"):
+                (self.d / n).unlink()
+
     def test_history(self):
         code, out = audit(self.d, "--history")
         self.assertEqual(code, 1)

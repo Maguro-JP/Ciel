@@ -2,7 +2,7 @@
 """人に見られる前に、中身を精査する。鍵ではなく「名前・連絡先・ID・費用・内部の場所・不快な表現」を見る。
 
   audit.py --tree                    作業ツリー（追跡していないファイルも）
-  audit.py --diff [<base>..<head>]   差分（省略時は未コミットの変更）
+  audit.py --diff [<base>..<head>]   差分（省略時は未コミットの変更。追跡していないファイルも）
   audit.py --history                 全コミット（追加行、コミットメッセージ、著者、消したファイル）
   audit.py --github <owner/repo>     GitHub 側（説明・Issue と PR の本文とコメント・リリース・設定）
   audit.py --all <owner/repo>        上の全部
@@ -249,10 +249,13 @@ class Audit:
         # 追跡していないファイルも見る。次の git add で入るものは「これから出すもの」
         files = run(["git", "ls-files", "--cached", "--others", "--exclude-standard"]).splitlines() \
             or [str(p) for p in Path(".").rglob("*") if p.is_file()]
+        self.scan_files(files, "作業ツリー")
+
+    def scan_files(self, files, where):
         for f in files:
             if self.allow.path_skip(f):
                 continue
-            self.scan_filename(f, "作業ツリー", STILL)
+            self.scan_filename(f, where, STILL)
             if Path(f).suffix.lower() in BINARY_SUFFIX:
                 continue
             try:
@@ -260,10 +263,17 @@ class Audit:
             except (OSError, IsADirectoryError):
                 continue
             for i, line in enumerate(text.splitlines(), 1):
-                self.scan_line(line, "作業ツリー", f"{f}:{i}", STILL)
+                self.scan_line(line, where, f"{f}:{i}", STILL)
 
     # 差分
     def diff(self, rng):
+        # 範囲に「..」が無いときは、作業ツリーとの比較です。git diff は追跡していないファイルを出さないので、足して見ます
+        # （次の git add でコミットに入るため。.gitignore で外した物は入らないので除きます）。
+        # コミットの範囲（base..head）には、その範囲に無い手元のファイルを混ぜません。
+        # -z で受けるのは、日本語などの名前に git が引用符を付けて出し、その名前では開けなくなるためです
+        if not rng or ".." not in rng:
+            out = run(["git", "ls-files", "-z", "--others", "--exclude-standard"])
+            self.scan_files([f for f in out.split("\0") if f], "差分")
         cmd = ["git", "diff", "--unified=0"] + ([rng] if rng else ["HEAD"])
         path, ln = "?", 0
         for line in run(cmd).splitlines():
