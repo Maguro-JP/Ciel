@@ -118,5 +118,23 @@ class Crash(Base):
             self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), name)
 
 
+class DepthRequestJapanese(unittest.TestCase):
+    """日本語の深さの依頼は拾い、深さを頼んでいない文と打ち消しの文は拾わない。"""
+
+    def setUp(self):
+        sys.path.insert(0, str(HOOKS))
+        import efficiency_core
+        self.rx = efficiency_core.DEPTH_REQUEST
+
+    def test_explicit_requests_are_recognized(self):
+        for s in ("詳しく説明して", "詳細に書いて", "くわしく教えて", "徹底的にやって", "網羅的に調べて",
+                  "一つずつ説明して", "ステップごとに見せて", "深掘りして", "全部説明して"):
+            self.assertTrue(self.rx.search(s), s)
+
+    def test_ordinary_and_negated_sentences_are_not(self):
+        for s in ("これ直して", "詳細は不要", "詳しくなくていい", "詳しく書かないで", "詳細を貼って"):
+            self.assertFalse(self.rx.search(s), s)
+
+
 if __name__ == "__main__":
     unittest.main()

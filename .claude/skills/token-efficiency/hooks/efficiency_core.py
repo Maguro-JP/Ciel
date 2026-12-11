@@ -41,8 +41,11 @@ DEPTH_REQUEST = re.compile(
     # German
     r"|ausführlich|detailliert|gründlich|erschöpfend|schritt\s+für\s+schritt"
     # Chinese / Japanese / Korean
-    r"|详细|詳細|全面|深入|逐步|一步一步"
-    r"|詳しく|徹底的|網羅|くわしく"
+    r"|详细|全面|深入|逐步|一步一步"
+    # 日本語は語の区切りが無いので、深さをはっきり頼む言い方だけを拾う。
+    # 「詳しくなくていい」「詳細は不要」のような打ち消しの文は、先読みで外す。
+    r"|(?:詳しく|くわしく|詳細に|徹底的|網羅的|[一1]つずつ説明|ステップごと|深掘り|全部説明)"
+    r"(?![^。、！？\n]{0,4}(?:ない|なくて|不要))"
     r"|자세히|상세|철저히|단계별",
     re.IGNORECASE,
 )
