@@ -650,3 +650,103 @@
 - 修正版:
 - 直した日: 2026-12-05 18:11
 - 担当: 修正 B-053 の担当（続き）（2026-12-05 18:03）
+
+## B-055 scripts/install.sh が、空白を含むフォルダへのインストールで、コピーのあとの実行権限の設定に失敗する
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #109
+- 症状: 直しの PR #110（Refs #109）が開いている。中身を確かめて取り込む
+- 再現の手順: 一時のディレクトリで bash scripts/install.sh research-to-tech "<作業用フォルダ>/Work Projects" を動かし、終了コードと、コピーされたスクリプトの実行権限を見る
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 担当: 親のセッション（PR #110 を確かめて取り込む）（2026-12-12 00:37）
+
+## B-056 ci_state.py の PR の照合が末尾一致で、#1 と #21 を取り違える
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #103 の B1
+- 症状: ci_state.py の PR の照合が末尾一致で、#1 と #21 を取り違える
+- 再現の手順: ci_state.py の 204 行と 216 行の辺りの、PR の番号の照合を、番号が 1 と 21 の入力で動かす
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-057 token-efficiency の efficiency_core.py が、プロンプトを user_input の欄で読み、深さの依頼の見分けが動かない（budget.py も同じ形）
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #103 の B2
+- 症状: token-efficiency の efficiency_core.py が、プロンプトを user_input の欄で読み、深さの依頼の見分けが動かない（budget.py も同じ形）
+- 再現の手順: UserPromptSubmit の入力（prompt の欄に深さの依頼の文）を efficiency_core.py に渡し、深さの依頼の分岐に入らないことを見る。efficiency_core.py の 75 行、budget.py の 31 行の辺り
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-058 secret-leak-check の scan.py が、追跡されていないファイルを見ない
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #103 の B3
+- 症状: secret-leak-check の scan.py が、追跡されていないファイルを見ない
+- 再現の手順: 一時のリポジトリに、鍵の形の文字列を持つ追跡されていないファイルを置き、scan.py（--diff と既定）を動かす。scan.py の 149〜150 行、182〜183 行の辺り
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-059 テストのファイルが CI で 1 本も動かない（validate.yml と validate.sh にテストの実行が無い）
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #103 の S1
+- 症状: ディレクトリ全体に pytest を流すと、同じ名前のテストのファイルが衝突する。1 本ずつ別の処理で動かす形が要る
+- 再現の手順: .github/workflows/validate.yml と scripts/validate.sh を読み、test_*.py を動かす行が無いことを見る
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-060 common.py の CIEL_ROOT の既定値が /home/user/Ciel の決め打ち
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #103 の S3
+- 症状: common.py の CIEL_ROOT の既定値が /home/user/Ciel の決め打ち
+- 再現の手順: common.py の 23 行の辺りを読み、別の場所に置いた clone で動かす
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-061 outside_any_repo が 4 つのフックに写されていて、形が少しずつ違う
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #103 の S-outside
+- 症状: outside_any_repo が 4 つのフックに写されていて、形が少しずつ違う
+- 再現の手順: ui_nudge.py、no_browser.py、memory_nudge.py、code_nudge.py の outside_any_repo を見比べる
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-062 docs/PERMISSIONS.md の「方針のファイルはまだ無い」が、実物（.claude/policy にファイルがある）と食い違う
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #103 の Z3
+- 症状: docs/PERMISSIONS.md の「方針のファイルはまだ無い」が、実物（.claude/policy にファイルがある）と食い違う
+- 再現の手順: docs/PERMISSIONS.md の 23 行の辺りと、ls .claude/policy を見比べる
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-063 docs/GUIDELINES.md の構成の図のパスが .claude/.claude/skills/ と二重になっている
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:37
+- 知った所: Issue #103 の Z4
+- 症状: docs/GUIDELINES.md の構成の図のパスが .claude/.claude/skills/ と二重になっている
+- 再現の手順: docs/GUIDELINES.md の 37 行の辺りを読む
+- 直したコミット:
+- 修正版:
+- 直した日:
