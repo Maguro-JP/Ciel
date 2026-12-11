@@ -109,8 +109,13 @@ def check_text(path: str, text: str):
     return notes
 
 
+# 差分の形は git の設定で変わる。色の記号と外の diff を、設定に関わらず同じ形にそろえる。
+# そろえないと、color.ui=always の手元でだけ @@ の行を読めず、足した行が 0 件になって注意が黙って消える
+DIFF_FORMAT = ["--unified=0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]
+
+
 def added_lines(base: str, path: str):
-    r = subprocess.run(["git", "diff", "-U0", base, "--", path], capture_output=True, text=True)
+    r = subprocess.run(["git", "diff", *DIFF_FORMAT, base, "--", path], capture_output=True, text=True)
     lines, cur = set(), None
     for l in r.stdout.splitlines():
         m = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", l)

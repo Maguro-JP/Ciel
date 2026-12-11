@@ -110,6 +110,26 @@ class Check(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
+    def test_diff_is_the_same_under_color_and_external_diff_settings(self):
+        # color.ui=always や diff.external があると、@@ の行が色の記号で始まったり外の diff に替わったりして、
+        # 追跡している変えたファイルの足した行を読めず、注意が 0 件になる（B-087）
+        with tempfile.TemporaryDirectory() as d:
+            g = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True)
+            g("init", "-q", "-b", "main")
+            (Path(d) / "a.html").write_text("<p>x</p>\n", encoding="utf-8")
+            g("add", "-A")
+            g("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "a")
+            (Path(d) / "a.html").write_text('<p>x</p>\n<img src="a.png">\n', encoding="utf-8")
+
+            def out():
+                r = subprocess.run([sys.executable, "-I", str(HERE / "ui_check.py"), "--diff", "HEAD"], cwd=d, capture_output=True, text=True)
+                return r.stdout
+            self.assertIn("UI 注意 1 件", out())
+            g("config", "color.ui", "always")
+            g("config", "diff.external", "echo EXT")
+            g("config", "diff.noprefix", "true")
+            self.assertIn("UI 注意 1 件", out())
+
     def test_diff_sees_new_screens_that_are_not_tracked_yet(self):
         # git diff は、まだ git add していないファイルを出さない。足した行が無いと読むと、新しく作った画面が検査から黙って抜ける
         with tempfile.TemporaryDirectory() as d:
