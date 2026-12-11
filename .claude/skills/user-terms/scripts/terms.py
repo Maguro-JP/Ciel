@@ -111,7 +111,8 @@ def find(text: str, rows=None, only=None):
 
 
 def added_lines(base: str, path: str):
-    r = subprocess.run(["git", "diff", "-U0", base, "--", path], capture_output=True, text=True)
+    # 色の記号や外の diff（color.ui、diff.external）で差分の形が変わると「@@」の行を読めず、変えた文書が黙って抜けるため、設定に関わらず同じ形にそろえる
+    r = subprocess.run(["git", "diff", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", base, "--", path], capture_output=True, text=True)
     nums = set()
     for m in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", r.stdout, re.M):
         start, count = int(m.group(1)), int(m.group(2) or 1)

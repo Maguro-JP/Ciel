@@ -208,6 +208,23 @@ class Hooks(unittest.TestCase):
             self.assertIn(f" {n}:1 「プルリク」→「PR」", r.stdout)
         self.assertIn("用語 注意 3 件", r.stdout)
 
+    def test_diff_ignores_git_color_and_external_diff_settings(self):
+        # 差分の行に色の記号が付くと「@@」の行を読めず、追跡している変えた文書が黙って検査から抜ける。diff.external でも差分の形が変わる
+        for conf in ("color.ui=always", "color.diff=always", "diff.external=true"):
+            with self.subTest(conf=conf):
+                repo = self.dir / ("repo-" + conf.replace(".", "-").replace("=", "-"))
+                repo.mkdir()
+                g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, check=True)
+                g("init", "-q", "-b", "main")
+                (repo / "a.md").write_text("x\n", encoding="utf-8")
+                g("add", "."), g("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "a")
+                g("config", *conf.split("=", 1))
+                (repo / "a.md").write_text("x\nプルリクを足した行\n", encoding="utf-8")
+                r = subprocess.run([sys.executable, str(TERMS), "--diff", "HEAD"], cwd=str(repo), capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn("a.md:2 「プルリク」→「PR」", r.stdout)
+                self.assertIn("用語 注意 1 件", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
