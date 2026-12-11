@@ -14,8 +14,10 @@
 返答ごとの数は metrics.jsonl に残し、週の報告（skill-upkeep）が読む。
 
 担当（Agent ツールのエージェント、子のセッション）の報告は、主張であって根拠ではない。Agent の結果の文と、届いた報告の文（origin が peer の行）は、
-ツールの出力に数えない。Agent を呼んだだけでは、見た・確認したの根拠にもしない。完了の語の根拠が担当の報告にしか無いときは差し戻し、
-自分で確かめた出力（Bash などの結果）があるか、「担当の報告では」と書いて伝えているときだけ通す。
+ツールの出力に数えない。Agent を呼んだだけでは、見た・確認したの根拠にもしない。
+報告が届いたあとに書いた完了の語は、届いたあとの自分のツールの出力と照合する（取り込んだあとに、自分で 1 回確かめる）。
+根拠が、担当の報告か、報告が届く前の出力にしか無いときは差し戻し、「担当の報告では」と書いて伝えているときだけ通す。
+報告が届く前に書いた文は、今までどおり、このターンの全部の出力と照合する（届いた報告で、前の返答を差し戻し直さない）。
 届いた報告と、ほかのセッションからの文は、人の発言ではない（origin と isMeta で見分ける）。ターンの始まりに数えず、訂正の語も探さない。
 
 エージェントの終わり（SubagentStop と、SubagentHandback の PreToolUse。agent_report.py が見分ける）に登録すると、エージェントの報告を、
@@ -111,7 +113,7 @@ OUT_LIMIT = 400_000  # 照合するツールの出力の上限（文字）
 AGENT_TOOLS = {"Agent", "Task"}  # Task は、同じツールの前の名前
 # 担当の報告を、報告として伝える形。この形があれば、根拠が担当の報告にしか無い完了の語を通す
 RELAYED = re.compile(r"(?:担当|エージェント|子のセッション)(?:から)?の報告(?:では|によると|によれば|どおり|の通り|のとおり)")
-RELAY_FIX = "自分で確かめた出力（テストの実行、git log など）を足すか、「担当の報告では」と書いて伝える"
+RELAY_FIX = "報告が届いたあとに自分で確かめた出力（テストの実行、git log など）を足すか、「担当の報告では」と書いて伝える"
 SEEN_DAYS = 7  # 前の Stop で見た所の控えを残す日数（私の推測）。これより古い控えは、控えを書くときに消す
 
 
@@ -180,13 +182,15 @@ def passed(outs: list) -> bool:
 
 
 def this_turn(path: str, whole: bool = False):
-    """(自分の文, 人の発言, 呼んだツールの名前, ツールの出力の並び, 人の発言の位置, 担当の報告の並び)。最後の人の発言から後だけ。
+    """(自分の文, 人の発言, 呼んだツールの名前, ツールの出力の並び, 人の発言の位置, 担当の報告の並び, 最後の報告のあと)。最後の人の発言から後だけ。
 
     人の発言の位置は、transcript の中の行の番号（人の発言が無ければ -1）。同じ文の発言でも、別のターンと見分けるために返す。
     担当の報告は、Agent の結果の文と、届いた報告の文（origin.kind が peer の行）。ツールの出力には入れない。
+    最後の報告のあとは、(報告が届く前の自分の文の数, 届いたあとに呼んだツールの名前, 届いたあとのツールの出力の並び)。報告が無ければ None。
     whole が真のときは、人の発言で区切らずに記録の全部を見る（エージェントの記録。途中で届く親の文で、前の証拠を消さない）。
     """
     texts, user, tools, outs, at, reports, names = [], "", set(), [], -1, [], {}
+    cut = None  # 最後の報告が届いた所。[自分の文の数, ツールの出力の数, そのあとのツール]
     for i, line in enumerate(open(path, encoding="utf-8", errors="replace")):
         try:
             e = json.loads(line)
@@ -204,8 +208,9 @@ def this_turn(path: str, whole: bool = False):
                 if not is_human(e, c):
                     if origin_kind(e) == "peer":
                         reports.append(text_of(c))
+                        cut = [len(texts), len(outs), set()]
                     continue  # 通知や差し戻しは人の発言ではない。ターンの始まりに数えず、証拠も消さない
-                texts, tools, outs, at, reports = [], set(), [], i, []
+                texts, tools, outs, at, reports, cut = [], set(), [], i, [], None
                 user = text_of(c)
             else:
                 for x in c:
@@ -215,6 +220,7 @@ def this_turn(path: str, whole: bool = False):
                     if names.get(x.get("tool_use_id")) in AGENT_TOOLS:
                         if not launched(e, text):
                             reports.append(text)
+                            cut = [len(texts), len(outs), set()]
                     else:
                         outs.append(text)
             continue
@@ -224,12 +230,15 @@ def this_turn(path: str, whole: bool = False):
             for x in c:
                 if isinstance(x, dict) and x.get("type") == "tool_use":
                     tools.add(str(x.get("name", "")))
+                    if cut is not None:
+                        cut[2].add(str(x.get("name", "")))
                     if isinstance(x.get("id"), str):
                         names[x["id"]] = str(x.get("name", ""))
         t = text_of(c)
         if t.strip():
             texts.append(t)
-    return texts, user, tools, recent(outs), at, recent(reports)
+    after = None if cut is None else (cut[0], cut[2], recent(outs[cut[1]:]))
+    return texts, user, tools, recent(outs), at, recent(reports), after
 
 
 def seen_file(session_id: str):
@@ -333,7 +342,7 @@ def agent_view(d: dict):
 
 def check_report(path: str, report: str) -> list:
     """エージェントの報告の、根拠の無い完了。報告の文を、そのエージェントの記録のツールの出力と照合する。"""
-    _, _, tools, outs, _, _ = this_turn(path, whole=True)
+    _, _, tools, outs, _, _, _ = this_turn(path, whole=True)
     out, green = "\n".join(outs), passed(outs)
     said = strip_quotes(report)
     if HONEST.search(said):
@@ -374,7 +383,7 @@ def main() -> int:
     if not path or not os.path.isfile(path):
         return 0
     try:
-        texts, user, tools, outs, at, reports = this_turn(path)
+        texts, user, tools, outs, at, reports, after = this_turn(path)
     except OSError:
         return 0
     key = turn_key(user, at)
@@ -410,15 +419,22 @@ def main() -> int:
     told = "\n".join(reports)
     relayed = bool(reports) and bool(RELAYED.search(said))
     unbacked, relay_only = [], []
+    if after is None:
+        said_before, said_after, own_after, out_after, green_after = said, "", own, out, green
+    else:  # 報告が届く前の文と、届いたあとの文に分ける
+        said_before, said_after = strip_quotes("\n".join(texts[:after[0]])), strip_quotes("\n".join(texts[after[0]:]))
+        own_after, out_after, green_after = after[1] - AGENT_TOOLS, "\n".join(after[2]), passed(after[2])
     for name, pat, ok, msg in [] if honest else BACKED:
-        if not pat.search(said) or ok(own, out, green):
-            continue
-        # 担当の報告まで入れれば根拠がある完了の語。報告として伝えていれば通し、自分の完了として書いていれば差し戻す
-        if reports and ok(own | EDIT_TOOLS, out + "\n" + told, green or passed(reports)):
-            if not relayed:
-                relay_only.append(name)
-            continue
-        unbacked.append((name, msg))
+        if pat.search(said_before) and not ok(own, out, green):
+            unbacked.append((name, msg))
+        elif pat.search(said_after) and not ok(own_after, out_after, green_after):
+            # 報告が届いたあとの完了の語に、届いたあとの自分の出力が無い。担当の報告か、届く前の出力まで入れれば根拠があるなら、
+            # 報告として伝えていれば通し、自分の完了として書いていれば差し戻す
+            if ok(own | EDIT_TOOLS, out + "\n" + told, green or passed(reports)):
+                if not relayed:
+                    relay_only.append(name)
+            else:
+                unbacked.append((name, msg))
     seen_out = out + "\n" + told  # 落ちた結果は、担当の報告に書いてあっても、通ったと書く前に読む物
     contradiction = (bool(BACKED[4][1].search(said)) and bool(FAIL_OUT.search(seen_out) or CI_FAIL.search(seen_out))
                      and not (green or passed(reports)) and not honest)
@@ -437,7 +453,7 @@ def main() -> int:
     for _, msg in unbacked:
         reasons.append(f"{msg}。やったなら、その出力が出るツールを呼んで結果を貼る。やっていないなら「やっていない」「見ていない」と書く（verify-before-done）。")
     if relay_only:
-        reasons.append(f"完了の主張の根拠が、担当（Agent）の報告にしか無い。{RELAY_FIX}（verify-before-done）。")
+        reasons.append(f"完了の主張の根拠が、担当（Agent）の報告か、報告が届く前の出力にしか無い。{RELAY_FIX}（verify-before-done）。")
     if bare:
         m = CLAIM.search(said)
         reasons.append(f"「{m.group(0)}」と書いているが、根拠（動かした出力、URL、コミットのハッシュ、ファイルの場所）が無い。"

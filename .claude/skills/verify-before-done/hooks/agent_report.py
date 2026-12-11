@@ -84,6 +84,8 @@ def view(d):
     """
     if not isinstance(d, dict) or d.get("hook_event_name") not in EVENTS:
         return None
+    if d["hook_event_name"] == "PreToolUse" and d.get("tool_name") != HANDBACK:
+        return SKIP  # ほかのツールの呼び出し。記録を読む前に通す
     try:
         path = transcript(d)
         if not path:
@@ -94,8 +96,6 @@ def view(d):
             if d.get("stop_hook_active") or not d.get("agent_type") or (made and made[-1]["name"] == HANDBACK):
                 return SKIP
             return path, last if isinstance(last, str) else ""
-        if d.get("tool_name") != HANDBACK:
-            return SKIP
         inp = d.get("tool_input")
         report = inp.get("message") if isinstance(inp, dict) else None
         before = [c for c in made if c["name"] == HANDBACK and c["answered"]]

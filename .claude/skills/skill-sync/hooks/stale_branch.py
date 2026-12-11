@@ -85,6 +85,17 @@ def state_file(root: str) -> Path:
     return (Path(base) if base else Path.home() / ".claude" / "state" / "skill-sync") / f"stale-{key}.json"
 
 
+def fetched_name(root: str) -> str:
+    """取りに行く側が、自分用の参照に取ってきたブランチの名前。まだ取っていなければ空。
+
+    フックの状態とは別のファイルに置く（取りに行く側とフックが同じファイルを書くと、後から書いた方が、相手の書いた物を消す）。
+    """
+    try:
+        return state_file(root).with_suffix(".default").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def load(path: Path) -> dict:
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
@@ -122,8 +133,12 @@ def fetch(root: str, name: str) -> int:
         except (OSError, subprocess.SubprocessError):
             break
         if r.returncode == 0:
-            path = state_file(root)
-            save(path, dict(load(path), default=n))
+            try:
+                path = state_file(root).with_suffix(".default")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(n, encoding="utf-8")
+            except OSError:
+                pass
             break
     return 0
 
@@ -211,7 +226,8 @@ def main() -> int:
     start = event == "SessionStart"
     last = st.get("fetch") if isinstance(st.get("fetch"), (int, float)) else 0
     local = default_branch(root)
-    name = local or (st.get("default") if isinstance(st.get("default"), str) else "")
+    fetched = fetched_name(root)
+    name = local or fetched
     spawned = os.environ.get("SKILL_SYNC_STALE_FETCH") != "0" and (
         now - last >= number("SKILL_SYNC_STALE_HOURS", HOURS) * 3600 or (start and now - last >= START_GAP))
     if spawned:
@@ -224,8 +240,7 @@ def main() -> int:
         return 0
     if settled:
         st["pending"] = False
-    st = dict(load(path), **st)  # 取りに行く側が書いた default を消さない
-    ref, ahead = target(root, name, st.get("default") if isinstance(st.get("default"), str) else "")
+    ref, ahead = target(root, name, fetched)
     files = stale(root, ref) if ref else []
     tip = rev(root, ref) if files else ""
     if files and (start or st.get("told") != tip):

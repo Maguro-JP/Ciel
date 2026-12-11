@@ -363,7 +363,7 @@ class AgentReports(unittest.TestCase):
             with self.subTest(claim=claim):
                 code, err = self.stop([*AGENT, said(claim)])
                 self.assertEqual(code, 2)
-                self.assertIn("担当（Agent）の報告にしか無い", err)
+                self.assertIn("担当（Agent）の報告か、報告が届く前の出力にしか無い", err)
                 self.assertIn("「担当の報告では」と書いて伝える", err)
 
     def test_relayed_report_passes(self):
@@ -371,8 +371,20 @@ class AgentReports(unittest.TestCase):
             with self.subTest(claim=claim):
                 self.assertEqual(self.stop([*AGENT, said(claim)]), (0, ""))
 
-    def test_own_output_passes(self):
+    def test_own_output_after_the_report_passes(self):
         self.assertEqual(self.stop([*AGENT, *OWN, said("🔵 テストが通りました。tests/a.py")]), (0, ""))
+
+    def test_own_output_before_the_report_does_not_back_a_later_claim(self):
+        # 取り込んだあとに、自分で 1 回確かめる。報告が届く前の出力は、届いたあとの完了の語の根拠にしない
+        code, err = self.stop([*OWN, *AGENT, said("🔵 テストが通りました。tests/a.py")])
+        self.assertEqual(code, 2)
+        self.assertIn("報告が届く前の出力にしか無い", err)
+        self.assertEqual(self.stop([*OWN, *AGENT, said("🔵 担当の報告では、テストが通りました。tests/a.py")]), (0, ""))
+
+    def test_reply_before_the_report_is_not_sent_back_again(self):
+        # 報告が届く前に書いた文は、その前の出力で通っている。届いた報告で、前の返答を差し戻し直さない
+        rows = [*OWN, said("🔵 テストが通りました。tests/a.py"), *AGENT, said("🔵 担当の報告を読んでいます。")]
+        self.assertEqual(self.stop(rows), (0, ""))
 
     def test_relay_words_without_a_report_do_not_pass(self):
         # 担当の報告が無いターンで語だけを書いても、根拠にならない
@@ -393,11 +405,13 @@ class AgentReports(unittest.TestCase):
         self.assertIn("通った結果", err)
 
     def test_handed_back_report_is_a_report_not_a_human_turn(self):
-        # 届いた報告を人の発言に数えると、報告の中の語（違う、しません）が訂正として読まれ、報告の前の自分の出力も消える
-        self.assertEqual(self.stop([*OWN, HANDED, said("🔵 しかし、テストが通りました。tests/a.py")]), (0, ""))
-        code, err = self.stop([HANDED, said("🔵 テストが通りました。tests/a.py")])
+        # 届いた報告を人の発言に数えると、報告の中の語（違う、しません）が、訂正や指示として読まれる
+        rerun = [use("b2", "Bash", command="python3 -m pytest -q"), res("b2", "12 passed in 0.5s")]
+        self.assertEqual(self.stop([HANDED, *rerun, said("🔵 しかし、テストが通りました。tests/a.py")]), (0, ""))
+        code, err = self.stop([*OWN, HANDED, said("🔵 テストが通りました。tests/a.py")])
         self.assertEqual(code, 2)
-        self.assertIn("担当（Agent）の報告にしか無い", err)
+        self.assertIn("担当（Agent）の報告か、報告が届く前の出力にしか無い", err)
+        self.assertNotIn("反論", err)
         self.assertEqual(self.stop([HANDED, said("🔵 担当の報告では、テストが通りました。tests/a.py")]), (0, ""))
 
     def test_failure_in_report_contradicts_a_pass_claim(self):

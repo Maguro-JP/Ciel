@@ -47,7 +47,7 @@ Stop フックは、親のセッションの終わりにしか動かない。作
 - テスト: `.claude/skills/verify-before-done/scripts/test_done_check.py`、`.claude/skills/no-fake/scripts/test_hooks.py`、`.claude/skills/common-sense/scripts/test_gates.py`
 
 ## 実装
-done_check.py、fake_gate.py、guess_gate.py の 3 本が、エージェントの終わりの入力を読めるようにした。親の側の done_check.py は、Agent の結果と届いた報告を、ツールの出力に数えない。
+done_check.py、fake_gate.py、guess_gate.py の 3 本が、エージェントの終わりの入力を読めるようにした。親の側の done_check.py は、Agent の結果と届いた報告を、ツールの出力に数えない。報告が届いたあとの完了の語は、届いたあとの自分の出力と照合する。
 本物のエージェントの記録を入力にして、3 本を手で動かした出力（2026-12-12。報告は、その記録の最後の SubagentHandback の文）:
 
 ```
