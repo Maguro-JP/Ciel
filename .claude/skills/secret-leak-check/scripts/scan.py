@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """機密情報の混入をスキャンする。
 
-  scan.py --tree              作業ツリー全体
-  scan.py --diff              未コミットの変更（staged + unstaged）
+  scan.py --tree              作業ツリー全体（追跡していないファイルも。.gitignore で外した物は除く）
+  scan.py --diff              未コミットの変更（staged + unstaged + 追跡していないファイル）
   scan.py --diff <base>..<head>  指定範囲の差分
   scan.py --history           全コミットの履歴（公開前・公開後の確認用）
 
@@ -145,9 +145,17 @@ def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True, errors="replace").stdout
 
 
-def iter_tree(globs):
-    files = run(["git", "ls-files"]).splitlines() or [
-        str(p) for p in Path(".").rglob("*") if p.is_file()]
+def untracked():
+    """まだ git add していないファイル。次の git add でコミットに入るので、追跡している物と同じに見る。
+
+    .gitignore で外した物はコミットに入らないので除く。-z で受けるのは、日本語などの名前に
+    git が引用符を付けて出し、その名前では開けなくなるため。
+    """
+    out = run(["git", "ls-files", "-z", "--others", "--exclude-standard"])
+    return [f for f in out.split("\0") if f]
+
+
+def iter_files(files, globs):
     for f in files:
         if ignored(f, globs):
             continue
@@ -158,7 +166,20 @@ def iter_tree(globs):
             continue
 
 
+def iter_tree(globs):
+    files = run(["git", "ls-files"]).splitlines()
+    if files:
+        files += untracked()
+    else:
+        files = [str(p) for p in Path(".").rglob("*") if p.is_file()]
+    yield from iter_files(files, globs)
+
+
 def iter_diff(globs, rng=None):
+    # 範囲が「..」を含まないときは、作業ツリーとの比較。git diff は追跡していないファイルを出さないので、足して見る。
+    # コミットの範囲（base..head）を聞かれたときは、その範囲に無い手元のファイルを混ぜない
+    if not rng or ".." not in rng:
+        yield from iter_files(untracked(), globs)
     cmd = ["git", "diff", "--unified=0"] + ([rng] if rng else ["HEAD"])
     path, ln = "?", 0
     for line in run(cmd).splitlines():

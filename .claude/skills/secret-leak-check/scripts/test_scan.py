@@ -60,7 +60,7 @@ class Scan(unittest.TestCase):
         self.write("a.py", "x = 2\n")
         self.write("README.md", "接続先の例: DATABASE_URL=postgres://user:password@localhost:5432/app\n")  # 書き方の例示
         self.write("keep.py", f'TOKEN = "{KEY}"  # secret-leak-check: ignore\n')
-        self.git("add", "-A")  # 道具は追跡しているファイルと、HEAD からの差分だけを見る。入れておかないと、見ないので通ってしまう
+        self.git("add", "-A")  # 追跡している物として、木と HEAD からの差分の両方に出す（追跡していないままの物は、下のテストで見る）
         for mode in ("--tree", "--diff"):
             with self.subTest(mode=mode):
                 code, out = self.scan(mode)
@@ -76,6 +76,31 @@ class Scan(unittest.TestCase):
         code, out = self.scan("--history")
         self.assertEqual(code, 1, out)  # 消しても履歴に残る。公開前に見つけて、ローテートさせる
         self.assertIn("GitHub token", out)
+
+    def test_a_key_in_an_untracked_file_is_found_before_it_is_added(self):
+        # まだ git add していない新しいファイルは、次の git add でそのままコミットに入る。見ないと、鍵が検査を通って push される
+        self.write("new.py", f'TOKEN = "{KEY}"\n')
+        self.write("設定.txt", f"token: {KEY}\n")  # 日本語の名前は、git が引用符を付けて出す。読めずに飛ばさない
+        for args in ((), ("--tree",), ("--diff",), ("--diff", "HEAD")):
+            with self.subTest(args=args):
+                code, out = self.scan(*args)
+                self.assertEqual(code, 1, out)
+                self.assertIn("new.py", out)
+                self.assertIn("設定.txt", out)
+                self.assertNotIn(KEY, out)
+
+    def test_untracked_files_outside_the_question_are_not_reported(self):
+        # .gitignore で外したファイルはコミットに入らない。手元の .env で毎回止めると、検査を外されてしまう
+        self.write(".gitignore", "local.env\n")
+        self.write("local.env", f"TOKEN={KEY}\n")
+        for args in ((), ("--tree",), ("--diff",)):
+            with self.subTest(args=args):
+                code, out = self.scan(*args)
+                self.assertEqual(code, 0, out)
+        # コミットの範囲（PR の差分）を聞かれたときは、その範囲に無い手元のファイルを混ぜない
+        self.write("new.py", f'TOKEN = "{KEY}"\n')
+        code, out = self.scan("--diff", "HEAD..HEAD")
+        self.assertEqual(code, 0, out)
 
 
 if __name__ == "__main__":
