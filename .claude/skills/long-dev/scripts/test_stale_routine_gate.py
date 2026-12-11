@@ -14,8 +14,10 @@
 記録の形は、会話の記録の実物（Claude Code 2.1.345、2026-12-12）に合わせました。
 """
 
+import atexit
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,7 @@ SKILL = Path(__file__).resolve().parent.parent
 HOOK = SKILL / "hooks" / "stale_routine_gate.py"
 TEMPLATE = SKILL.parent / "repo-bootstrap" / "templates" / "settings.json"
 STATE = tempfile.mkdtemp(prefix="stale-routine-gate-test-")
+atexit.register(shutil.rmtree, STATE, True)  # テストの置き場を残しません
 FIX = "python3 .claude/skills/long-dev/scripts/routine_fix.py --last"
 
 HEAD = "<owner/repo> の long-dev。今日の日付（JST）で次を順にやる。\n"
@@ -140,6 +143,11 @@ class Passes(unittest.TestCase):
         self.assertEqual(stop(turn(body=other)), (0, ""))  # long-dev でも auto-dev でもないルーティンには、そのルーティンの決まりがあります
         hub = [user(WAKE, origin={"kind": "task-notification"})] + delivered("PR の本文: " + OLD, origin="github_webhook") + [said("✅ 通りました")]
         self.assertEqual(stop(hub), (0, ""))  # GitHub の通知の本文に引かれた古い行です
+
+    def test_a_routine_text_pasted_by_a_person_is_not_a_delivery(self):
+        # 予約の起動で付く行が無い文は、人が貼った物です。知らせるフックは今の決まりを知らせますが、ターンは止めません
+        self.assertEqual(stop([user(OLD), said("★ 読みました")]), (0, ""))
+        self.assertEqual(stop([user("このルーティンの文を見てください。\n" + OLD), said("★ 読みました")]), (0, ""))
 
     def test_a_person_speaking_after_the_routine_starts_a_new_turn(self):
         rows = turn() + [user("先にバグを直して"), said("✅ 直しました")]

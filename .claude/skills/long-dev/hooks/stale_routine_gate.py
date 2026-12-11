@@ -13,6 +13,7 @@ stale_routine.py は、届いた文に今の決まりを知らせるだけで、
   c. 返答に「❌ できない」で始まる行が無い（ツールの権限に止められた、などで直せないときの出口です）
 差し戻しは 1 回だけです（stop_hook_active なら通します）。文は 1 行で、残っている項目と、直すコマンドを書きます。
 
+一言として届いた文は、予約の起動で付く行（This task fired at …）があるときだけ数えます。人がルーティンの文を貼って話しているターンは止めません。
 ターンの始まりは、ツールの結果でも差し戻しでもない、最後の一言（人の一言と、通知が溜まった知らせ）です。
 人が途中で別の一言を言ったら、そこからが新しいターンで、前に届いた文では止めません（ユーザーの今の一言が一番上です）。
 long-dev・auto-dev ではないルーティン（そのルーティンの決まりがあります）と、親が子に渡した依頼文は見ません（stale_routine.py と同じです）。
@@ -92,7 +93,8 @@ def scan(rows: list) -> dict:
     texts, calls, results, last = [], {}, {}, ""
     if rows and starts_turn(rows[0]):
         prompt = text_of((rows[0].get("message") or {}).get("content"))
-        texts += sr.candidates({"prompt": prompt})[1]
+        # 一言として届いた文は、予約の起動で付く行があるときだけ数えます。人がルーティンの文を貼って話しているターンは止めません
+        texts += [(t, fired) for t, fired in sr.candidates({"prompt": prompt})[1] if fired]
     for e in rows:
         c = (e.get("message") or {}).get("content")
         blocks = [x for x in c if isinstance(x, dict)] if isinstance(c, list) else []

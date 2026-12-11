@@ -13,9 +13,11 @@
 通知の形は、会話の記録の実物（2026-11-14 から 2026-12-04）に合わせた。フックに渡る tool_response の実物は見ていない。
 """
 
+import atexit
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +30,7 @@ SCHEDULER = SKILL.parent / "scheduler" / "SKILL.md"
 TEMPLATE = SKILL.parent / "repo-bootstrap" / "templates" / "settings.json"
 LIMIT = 400
 STATE = tempfile.mkdtemp(prefix="stale-routine-test-")  # 控えと記録の置き場です。本物の置き場（~/.claude/state）には書きません
+atexit.register(shutil.rmtree, STATE, True)  # テストの置き場を残しません
 FIX = "python3 .claude/skills/long-dev/scripts/routine_fix.py --last"
 
 HEAD = "o/r の long-dev。今日の日付（JST）で次を順にやる。\n"
