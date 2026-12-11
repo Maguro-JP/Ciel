@@ -44,6 +44,7 @@
 | 上限に当たったあとに立てたエージェントが、最初の数手で止まって、トークンが無駄になる | `auto-dev` の `limit_gate.py`。上限で止まった知らせの文から状態を覚え、自律のサイクルの Agent と create_session の呼び出しを止める（親が自分で実装を続ける。待たない）。ユーザーが指示した作業の呼び出しは止めない。覚えた状態は 60 分で古くなるので、`get_session` で読み直す |
 | 易しい作業を、親と同じ高いエフォートのエージェントで動かす | `feedback-session` の models.md（`.claude/skills/feedback-session/references/models.md`）。難易度で、モデルとエフォートを選ぶ（`fanout.py` と `agents.py` が、表の値を Agent と create_session の欄に入れる） |
 | 他のリポジトリのセッションが欲しいスキルを会話で言って消える | `skill-request`。`requests.py --add` がそのリポジトリの docs/reports/skill-requests.md に書き、Ciel の skill-upkeep が `--collect` で拾う | 要請が出たとき、毎週 | 未対応の件数と、対応までの週数 |
+| コンテナが替わる・別のセッションを開くと、前の作業が次の AI に届かない。セッションどうしが話せず、ユーザーが伝言役になる。途中で止まった作業のブランチが main に入らないまま残る | `handoff-talk`。`handoff.py` と `talk.py` が専用のブランチ claude/handoff-talk に読み書きする。`talk_start.py`（SessionStart）が引き継ぎと連絡と古い作業のブランチを出し、`handoff_stop.py`（Stop）が裏で引き継ぎを書く | セッションの始め、作業をしたターンの終わり、30 分ごとの取り込み | 受け取っていない引き継ぎの数、返事の無い質問と依頼の数、main に入っていない作業のブランチの数 |
 | CLI やブラウザで作る | `desktop-app`。`no_browser.py`（PostToolUse） | 書き込みのあと | 止めた回数 |
 | 分かりにくい・面倒な画面を作る（止まるダイアログ、ラベルの無い入力、曖昧なエラー文、画面を固める処理） | `ui-design`。`ui_nudge.py`（PostToolUse）が書き込みのたびに知らせ、`ui_check.py --diff` を precheck が注意で出す | 書き込みのあとと PR の前 | 注意の数 |
 | 素っ気ない README を出す（1 文が無い、根拠の無いバッジ、スクリーンショットが無い、動かない手順、ライセンスが無い） | `readme-showcase`。`readme_check.py` が全項目で点数を出し、precheck が README の差分に注意で出す | README を書いたあとと PR の前 | 点数（全項目が OK で完成） |

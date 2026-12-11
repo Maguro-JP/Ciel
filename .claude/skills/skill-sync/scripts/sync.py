@@ -275,6 +275,21 @@ def apply_hooks(target_root: Path, add, upd, cur, missing):
             json.dumps(cur, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def agents_md_step(target_root: Path, apply: bool, names, only) -> str:
+    """AGENTS.md の、引き継ぎと連絡の入口の節（handoff-talk の agents_md.py）。同じリポジトリで作業するほかの AI のツールは、
+    スキルも CLAUDE.md も読まないので、そのツールが最初に読む AGENTS.md に入口を配る。マークの付いた節だけを触り、ほかの行は変えない。
+    戻り値は、すること・したこと（update、add、create）。何も無ければ空。handoff-talk を配らない実行（--only）では何もしない。"""
+    script = SRC / "handoff-talk" / "scripts" / "agents_md.py"
+    if "handoff-talk" not in names or (only is not None and "handoff-talk" not in only) or not script.is_file():
+        return ""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("handoff_talk_agents_md", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    what = mod.apply(target_root) if apply else mod.plan(target_root)[0]
+    return what if what in ("update", "add", "create") else ""
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("target")
@@ -340,15 +355,18 @@ def main():
         if missing or (cur or {}).get("_reanchored"):
             apply_hooks(target_root, [], [], cur, missing)
 
+    agents = agents_md_step(target_root, a.apply, names, only)
+
     if a.json:
         print(json.dumps({"target": str(target_root), "add": add,
                           "update": upd, "same": same,
                           "hooks_add": h_add, "hooks_update": h_upd, "hooks_stop_guard": guards,
                           "settings_add": [f"{ev} {h.get('command','')}" for ev, _, h in missing],
+                          "agents_md": agents,
                           "applied": a.apply}, ensure_ascii=False, indent=2))
-        return 0 if not (add or upd or h_add or h_upd or guards or missing or fixed) else (0 if a.apply else 1)
+        return 0 if not (add or upd or h_add or h_upd or guards or missing or fixed or agents) else (0 if a.apply else 1)
 
-    if not add and not upd and not h_add and not h_upd and not guards and not missing and not fixed:
+    if not add and not upd and not h_add and not h_upd and not guards and not missing and not fixed and not agents:
         return 0          # 差分なし。何も言わない
 
     # 向きが読めるように書く。Ciel が元で、対象リポジトリに入れる
@@ -367,6 +385,9 @@ def main():
         print(f"  {'登録した' if a.apply else '登録がない'}  {ev}: {h.get('command', '')}")
     if fixed:
         print(f"  {'直した' if a.apply else '起動の仕方が古い'}  フックの登録 {fixed} 件（cd しても見つかるように、起動役 run.sh を通す形にする）")
+    if agents:
+        word = {"update": "節を最新にした", "add": "節を足した", "create": "作った"} if a.apply else {"update": "節が古い", "add": "節が無い", "create": "無い"}
+        print(f"  {word[agents]}  AGENTS.md（ほかの AI のツール向けの、引き継ぎと連絡の入口。マークの付いた節だけ）")
     if not a.apply:
         print("--apply で Ciel から入れる。")
     elif SELF in add + upd:

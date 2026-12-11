@@ -108,6 +108,7 @@ long-dev は常に自律して、常にエージェントを稼働させる。�
 
 サイクルの中では、エージェントが 1 本も動いていない状態でターンを終えない（サイクルの終わりの片付けを除く）。
 Stop フック（`.claude/skills/auto-dev/hooks/agent_gate.py`）が、動いているエージェントが 0 本のまま終えるターンと、担当の無い致命的・重いバグを残して終えるターンを差し戻す。
+ほかの AI からの引き継ぎと連絡は、サイクルの最初に親が `python3 .claude/skills/handoff-talk/scripts/talk.py open` と `python3 .claude/skills/handoff-talk/scripts/handoff.py list` で見て、サイクルの終わりに `handoff.py write` で今の状態を残す（handoff-talk。役は `talk.py whoami --role long-dev`）。
 open の Issue は、サイクルの最初に親が `python3 .claude/skills/auto-dev/scripts/issues.py list` で読み、読み終えたら `issues.py mark` で記録を残す（auto-dev の「調査」）。
 Stop フック（`.claude/skills/auto-dev/hooks/issue_gate.py`）が、読んだ記録が 24 時間より古いまま作業を進めて終えるターンを差し戻す。
 エージェントの数は、リポジトリの規模と週の上限で決める。上限で止まったら（rejected）立てずに、親が自分で実装を続ける（待たない）。上限に近いとき（allowed_warning）は本数を絞るが、バグの直しと開発（実装）は続ける。
