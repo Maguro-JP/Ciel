@@ -7,6 +7,7 @@
   - 人が書いた一言には、古い決まりと同じ語があっても、何も出ない（ユーザーの今の一言に、フックが言い返さない）
   - 通知として届いた文（ReadNotifications の結果）では、予約の起動の本文だけを見る。GitHub の通知とほかのツールの結果は見ない
   - 無害な入力と壊れた入力で落ちない。配る登録（ひな形）に、2 つのイベントで入っている
+  - 回数・時間・トークンを絞る指示のあるルーティンには、エージェントの項目を出しません（そのリポジトリ用の決まりも、ユーザーが決めた物です）
   - 差し込みに、文を直すコマンド（routine_fix.py --last）が入り、古い文の控え（保存されている文と同じ物）が残ります
   - 通知を読むツールの入力を受けるたびに、入力の形だけ（本文は書きません）が記録に残ります。実際の起動で動いたかを、あとで確かめるための物です
 
@@ -118,6 +119,23 @@ class OldRoutine(unittest.TestCase):
         self.assertEqual(prompt(HEAD + STEPS.format(merge=now) + SEVEN + AGENTS), "")
 
 
+class Limited(unittest.TestCase):
+    def test_a_routine_the_user_limited_is_not_told_to_run_agents(self):
+        # エージェントの指示は無いが、ユーザーが回数・時間・トークンを絞ると決めている文です。ほかの項目は今までどおり出します
+        for limit in ("1日1周と決めた", "auto-dev L=1d E=1h で 1 周だけ回して終わる", "毎週月曜、1 回 1 周", "E=3h で区切る", "E=45m",
+                      "トークンは控えめに使う", "節約のためトークンを見る", "ユーザーの指示は「ゆっくり気長にね」"):
+            text = HEAD + STEPS.format(merge="") + limit + "\n" + SEVEN
+            self.assertEqual(prompt(text), "", limit)
+            both = prompt(HEAD + STEPS.format(merge=ASK) + limit + "\n" + WHITE)
+            self.assertIn(MERGE_NOW, both, limit)
+            self.assertIn(MARK_NOW, both, limit)
+            self.assertNotIn(AGENT_NOW, both, limit)
+
+    def test_words_that_do_not_limit_still_get_the_agent_item(self):
+        for free in ("auto-dev L=auto E=23h", "E=13h で回す", "開発スピードも速めで", "トークンを配布物に入れない", "11日1周年の記念"):
+            self.assertIn(AGENT_NOW, prompt(HEAD + STEPS.format(merge="") + free + "\n" + SEVEN), free)
+
+
 class CurrentTemplates(unittest.TestCase):
     def test_long_dev_template_is_quiet(self):
         m = re.search(r"プロンプトの形。\n+```\n(.*?)\n```", (SKILL / "SKILL.md").read_text(encoding="utf-8"), re.S)
@@ -133,7 +151,7 @@ class CurrentTemplates(unittest.TestCase):
         self.assertTrue(row, "scheduler の SKILL.md に、auto-dev の定型が無い")
         self.assertEqual(notified(notes(("trigger_fire", row.group(1) + FIRED))), "")
         # 同じ定型でも、エージェントの指示が無い古い文には、エージェントの項目だけを出す
-        old = notified(notes(("trigger_fire", "o/r で auto-dev E=1h を実行する。優先: 取り込みの精度" + FIRED)))
+        old = notified(notes(("trigger_fire", "o/r で auto-dev E=23h を実行する。優先: 取り込みの精度" + FIRED)))
         self.assertIn(AGENT_NOW, old)
         self.assertIn(FIX, old)
         self.assertNotIn(MERGE_NOW, old)

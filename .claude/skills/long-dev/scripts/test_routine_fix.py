@@ -6,6 +6,7 @@
   - 替える文は、long-dev の SKILL.md のひな形（と scheduler の定型）にある文です。表とひな形が食い違ったら、ここで落ちます
   - 直した文に、フック stale_routine.py は何も言いません。もう 1 回かけても同じ結果になります
   - 今の決まりを書いている文は替えずに「=」で見せます。1 文の中に古い決まりとそのリポジトリ用の指示が混ざった文は、直さずに「!」で出し、終了コード 1 で終わります
+  - 回数・時間・トークンを絞る指示のあるルーティンには、エージェントの行を足さず、足さなかったことを「=」で見せます。絞る指示の無い文には足します
   - long-dev でも auto-dev でもないルーティンの文は替えません（そのルーティンの決まりがあります）
   - --last は、フックが残した控え（無ければ会話の記録）の文を直します。24 時間より古い控えは使いません
 """
@@ -43,6 +44,11 @@ STACK = "（前の作業ブランチが PR 待ちなら、切り直さずにそ�
 WHITE = "会話に出す行は ★ ↩ ❕ ❔ の4種類だけ（work-style）。"
 OLD = "\n".join([FIRST, REPORT, MERGE + ASK + WAIT + PUSH, DEV + STACK, FIRST_GOAL, KEEP, WHITE + LAST])
 USER_LINES = (FIRST, REPORT, FIRST_GOAL, KEEP)
+# 同じ形で、回数・時間・トークンを絞る指示の無い文です
+FREE_FIRST = "<owner/repo> の long-dev。最初に `git remote -v` で確かめる。今日の日付（日本時間）で次を順にやる。"
+FREE_DEV = "3. 開発: main から新しい作業ブランチ claude/DEV-<YYYYMMDD>（日付は日本時間）を切り、auto-dev L=auto E=23h"
+FREE_GOAL = "優先（ユーザーの指示「開発スピードも速めで」）: いまの主はデスクトップアプリ。"
+FREE = "\n".join([FREE_FIRST, REPORT, MERGE + ASK + WAIT + PUSH, FREE_DEV + STACK, FREE_GOAL, KEEP, WHITE + LAST])
 
 
 def tool(*args, text=None, **env):
@@ -72,14 +78,39 @@ class Fix(unittest.TestCase):
         self.assertIn(MERGE + sr.MERGE_DO + "。" + sr.MERGE_ASK + "。" + "このセッションから PR を作れないときは、聞かずに main へ早送りで push する形でまとめる", lines)
         self.assertIn(DEV + "（前の作業ブランチが方針で人の返事を待っているなら、切り直さずにそこへ積む）", lines)
         self.assertIn("会話に出す行は ★ ↩ ❓ ✅ ❌ 🟡 🔵 の7種類だけ（work-style）。" + LAST, lines)
-        # エージェントの行は、「会話に出す行は」の行の前に、1 行で足します
-        self.assertEqual(lines[-2], sr.AGENT_LINES[True])
-        self.assertEqual(len(lines), len(OLD.split("\n")) + 1)
+        # この文は、ユーザーが 1 日 1 周・E=1h・ゆっくりと決めているので、エージェントの行を足しません。足さなかった理由を見せます
+        self.assertEqual(len(lines), len(OLD.split("\n")))
+        self.assertNotIn("エージェント", out)
+        self.assertIn("= 足さなかった行（エージェント）: 回数・時間・トークンを絞る指示がある（「1日1周」「E=1h」「1 周だけ」「ゆっくり」）", err)
         for old in ("確認が要る", "PR 待ち", "確認の返事", "❕", "❔", "4種類"):
             self.assertNotIn(old, out)
         self.assertEqual(hook_says(out), "")
-        for want in ("- PR を作る前とマージの前にユーザーの確認が要る", "+ " + sr.MERGE_DO, "+ 足した行: ", "✅ 替えた文 5、足した行 1", "update_trigger の prompt"):
+        for want in ("- PR を作る前とマージの前にユーザーの確認が要る", "+ " + sr.MERGE_DO, "✅ 替えた文 5、足した行 0", "update_trigger の prompt"):
             self.assertIn(want, err)
+        self.assertNotIn("+ 足した行", err)
+
+    def test_a_routine_without_limits_gets_the_agent_line(self):
+        code, out, err = tool("-", text=FREE)
+        self.assertEqual(code, 0, err)
+        lines = out.split("\n")
+        for line in (FREE_FIRST, REPORT, FREE_GOAL, KEEP):
+            self.assertIn(line, lines)
+        # エージェントの行は、「会話に出す行は」の行の前に、1 行で足します
+        self.assertEqual(lines[-2], sr.AGENT_LINES[True])
+        self.assertEqual(len(lines), len(FREE.split("\n")) + 1)
+        self.assertEqual(hook_says(out), "")
+        self.assertIn("+ 足した行: " + sr.AGENT_LINES[True], err)
+        self.assertIn("✅ 替えた文 5、足した行 1", err)
+        self.assertNotIn("足さなかった行", err)
+        self.assertEqual(tool("-", text=out)[1], out)
+
+    def test_a_limited_routine_with_nothing_else_to_fix_is_left_as_it_is(self):
+        text = "\n".join([FIRST, REPORT, DEV, FIRST_GOAL])
+        code, out, err = tool("-", text=text)
+        self.assertEqual((code, out), (0, text))
+        self.assertIn("= 足さなかった行（エージェント）", err)
+        self.assertIn("✅ 替える所は無い", err)
+        self.assertEqual(hook_says(text), "")  # 知らせるフックも、同じ表で、この文を古い決まりに数えません
 
     def test_a_second_pass_changes_nothing(self):
         once = tool("-", text=OLD)[1]
@@ -106,8 +137,10 @@ class Fix(unittest.TestCase):
             self.assertIn(sr.AGENT_LINES[False].rstrip("。"), SCHEDULER.read_text(encoding="utf-8"))
 
     def test_an_auto_dev_routine_gets_the_scheduler_line(self):
-        code, out, _ = tool("-", text="<owner/repo> で auto-dev E=1h を実行する。優先: 取り込みの精度")
-        self.assertEqual((code, out), (0, "<owner/repo> で auto-dev E=1h を実行する。優先: 取り込みの精度\n" + sr.AGENT_LINES[False]))
+        code, out, _ = tool("-", text="<owner/repo> で auto-dev E=23h を実行する。優先: 取り込みの精度")
+        self.assertEqual((code, out), (0, "<owner/repo> で auto-dev E=23h を実行する。優先: 取り込みの精度\n" + sr.AGENT_LINES[False]))
+        short = "<owner/repo> で auto-dev E=1h を実行する。優先: 取り込みの精度"  # 短い時間の上限は、絞る指示です
+        self.assertEqual(tool("-", text=short)[:2], (0, short))
 
 
 class Left(unittest.TestCase):

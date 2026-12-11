@@ -5,6 +5,7 @@
   - 古い決まりの残るルーティンの文が届いたターンを、文を直さないまま終えると、1 行で差し戻します（残っている項目と、直すコマンド）
   - 届き方は 2 つとも見ます（通知を読むツールの結果、ターンを始めた一言）。届いていないターン、今のひな形の文、
     long-dev でも auto-dev でもないルーティン、前のターンに届いた文では、止めません
+  - 回数・時間・トークンを絞る指示のあるルーティンは、エージェントの指示が無いことだけでは止めません（知らせるフック、直すツールと同じ表です）
   - 文を直した（prompt を渡した update_trigger が成功し、渡した文に古い決まりが無い）ターンは通します。
     失敗した呼び出し、prompt の無い呼び出し、別のルーティンへの呼び出し、古い決まりの残る文を渡した呼び出しは、直したと数えません
   - 「❌ できない」で始まる行のある返答と、stop_hook_active は通します（差し戻しは 1 回だけです）
@@ -143,6 +144,15 @@ class Passes(unittest.TestCase):
         self.assertEqual(stop(turn(body=other)), (0, ""))  # long-dev でも auto-dev でもないルーティンには、そのルーティンの決まりがあります
         hub = [user(WAKE, origin={"kind": "task-notification"})] + delivered("PR の本文: " + OLD, origin="github_webhook") + [said("✅ 通りました")]
         self.assertEqual(stop(hub), (0, ""))  # GitHub の通知の本文に引かれた古い行です
+
+    def test_a_routine_the_user_limited_is_not_blocked_for_agents(self):
+        limited = HEAD + STEPS.format(merge="聞かずにマージする") + "auto-dev L=1d E=1h で 1 周だけ回して終わる（1日1周とユーザーが決めた）\n" + SEVEN
+        self.assertEqual(stop(turn(body=limited)), (0, ""))
+        # 同じルーティンでも、マージの確認が残っていれば差し戻します。直した文にエージェントの行が無くても、直したと数えます
+        code, err = stop(turn(body=limited.replace("聞かずにマージする", ASK)))
+        self.assertEqual(code, 2)
+        self.assertIn("古い決まり（マージの確認）", err)
+        self.assertEqual(stop(turn(update(limited), body=limited.replace("聞かずにマージする", ASK))), (0, ""))
 
     def test_a_routine_text_pasted_by_a_person_is_not_a_delivery(self):
         # 予約の起動で付く行が無い文は、人が貼った物です。知らせるフックは今の決まりを知らせますが、ターンは止めません
