@@ -93,7 +93,7 @@ python3 Ciel/.claude/skills/skill-sync/scripts/sync.py /path/to/repo --apply   #
 .claude/hooks/         全リポジトリに配るフック（言語の決まり、場面の案内、失敗の記録の差し込み）
 .claude/settings.json  フックの登録
 templates/             新しいスキルのひな形と、個人設定のひな形
-scripts/               validate.sh（検証）、install.sh（取り込み）、hooks-smoke.py（フックの煙テスト）、コーパスの収集と解析
+scripts/               validate.sh（検証）、install.sh（取り込み）、hooks-smoke.py（フックの煙テスト）、run-tests.py（テストを 1 本ずつ動かす）、コーパスの収集と解析
 docs/                  設計方針、使い方、権限の層、振る舞いの対応表、出典、報告
 ```
 
@@ -141,7 +141,7 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 
 - 言語は Python 3 と Bash です。Python の道具は標準ライブラリだけで動きます。入っていれば使う任意の物が 2 つあります（日本語の形態素解析の fugashi と、スクリーンショットを撮る Playwright）
 - 開発は Claude Code で進めています。決まりは `CLAUDE.md` と、スキルとフックの形で配っています
-- CI は GitHub Actions で、`scripts/validate.sh` を流します
+- CI は GitHub Actions で、`scripts/validate.sh` と、テストを 1 本ずつ動かす `scripts/run-tests.py` を流します
 - 検査の道具は、入っていれば使います。ruff、bandit、semgrep、shellcheck、detect-secrets、gitleaks、pip-audit、eslint、tsc、pytest、markdownlint、markdown-link-check です。一覧と入れ方は `.claude/skills/code-check/scripts/tools.py` にあります
 - 試験は Python の unittest です
 

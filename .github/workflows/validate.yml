@@ -21,3 +21,6 @@ jobs:
         run: ./scripts/validate.sh
       - name: Test skill installation paths
         run: bash scripts/test_install.sh
+      # テストのファイルは、動かさなければ守りにならない。同じ名前のファイルが複数のスキルにあるので、1 本ずつ別の処理で動かす
+      - name: Run tests
+        run: python3 scripts/run-tests.py
