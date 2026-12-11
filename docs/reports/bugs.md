@@ -829,3 +829,16 @@
 - 直したコミット:
 - 修正版:
 - 直した日:
+- 担当: 修正 B-069 audit.py の追跡されていないファイル（2026-12-12 00:47）
+
+## B-070 auto-dev の test_checkpoint.py の LimitGate のテスト 3 件が、見本の通知の日付（Dec 11, 3pm (UTC)）を過ぎると落ちる
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 00:47
+- 知った所: B-058 の担当の報告と、親が動かした出力（2026-12-12。3 failed, 8 passed）
+- 症状: auto-dev の test_checkpoint.py の LimitGate のテスト 3 件が、見本の通知の日付（Dec 11, 3pm (UTC)）を過ぎると落ちる
+- 再現の手順: python3 -m pytest .claude/skills/auto-dev/scripts/test_checkpoint.py -q -p no:cacheprovider を、2026-12-11 15:00 (UTC) よりあとに動かす
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 担当: 修正 B-070 test_checkpoint.py の日付（2026-12-12 00:47）
