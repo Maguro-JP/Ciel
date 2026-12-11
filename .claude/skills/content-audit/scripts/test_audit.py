@@ -182,6 +182,36 @@ class Fixture(unittest.TestCase):
             self.assertEqual(code, 0, out)
             self.assertIn("検出されなかった", out)
 
+    def test_odd_filenames(self):
+        # git は、日本語や引用符を含む名前を引用符で囲んで出し、空白を含む名前の +++ の行の終わりにタブを足します。
+        # 名前がずれると、ファイルを開けない・前のファイルの行として飛ばす・ファイル名のルールが掛からない、で見落とします
+        with tempfile.TemporaryDirectory() as t:
+            git(t, "init", "-q", "-b", "main")
+            Path(t, "a.md").write_text("きれい\n")
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "first")
+            Path(t, "go.sum").write_text("x v1 h1:abc\n")   # 見ないファイル。次の名前を読めないと、次の行もこの名前のまま飛ばします
+            texts = ["メモ.md", "a b.md"] + ([] if os.name == "nt" else ['q"x.md'])
+            keys = ["鍵.key", "a b.key"]
+            for i, n in enumerate(texts):
+                Path(t, n).write_text(f"担当 u{i}{EMAIL}\n")   # 値を変えます。同じ値は 1 件にまとまり、場所が並ぶためです
+            for n in keys:
+                Path(t, n).write_text("k")
+            git(t, "add", "-A")
+            for args, loc in ((["--tree"], "{}:1（作業ツリー"), (["--diff"], "{}:1（差分")):
+                _, out = audit(t, *args)
+                for n in texts:
+                    self.assertIn(loc.format(n), out, f"{args} が {n} の行を拾っていない\n{out}")
+                for n in keys:
+                    self.assertIn(n + "（", out, f"{args} が {n} の名前を拾っていない\n{out}")
+            git(t, "commit", "-q", "-m", "second")
+            for args, loc in ((["--diff", "HEAD~1..HEAD"], "{}:1（差分"), (["--history"], ":{}（履歴")):
+                _, out = audit(t, *args)
+                for n in texts:
+                    self.assertIn(loc.format(n), out, f"{args} が {n} の行を拾っていない\n{out}")
+                for n in keys:
+                    self.assertIn(n + "（", out, f"{args} が {n} の名前を拾っていない\n{out}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -100,6 +100,30 @@ def run(cmd, check=False):
     return r.stdout
 
 
+_C_ESCAPE = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r", b"t": b"\t", b"v": b"\v"}
+
+
+def diff_path(line):
+    """差分の「+++ b/…」の行から、ファイルの名前を取り出す。その行でなければ None。
+
+    git は、日本語や引用符を含む名前を "b/\\343\\203…" のように引用符で囲んで出し（8 進と \\" など）、
+    空白を含む名前には行の終わりにタブを足す。そのまま使うと名前がずれ、行を前のファイルの物として
+    飛ばしたり、ファイル名のルールが掛からなくなる。core.quotepath を切っても引用符とタブの形は残るので、
+    設定に頼らず、ここで元の名前に戻す。
+    """
+    if not line.startswith("+++ "):
+        return None
+    name = line[4:]
+    if name.endswith("\t"):
+        name = name[:-1]
+    if len(name) >= 2 and name.startswith('"') and name.endswith('"'):
+        def one(m):
+            e = m.group(1)
+            return bytes([int(e, 8)]) if len(e) == 3 else _C_ESCAPE.get(e, e)
+        name = re.sub(rb"\\([0-3][0-7]{2}|.)", one, name[1:-1].encode()).decode(errors="replace")
+    return name[2:] if name.startswith("b/") else None
+
+
 def redact(s: str) -> str:
     """値を全部は出さない。報告が新しい漏れの経路になるため。"""
     if "@" in s:
@@ -247,7 +271,8 @@ class Audit:
     # 作業ツリー
     def tree(self):
         # 追跡していないファイルも見る。次の git add で入るものは「これから出すもの」
-        files = run(["git", "ls-files", "--cached", "--others", "--exclude-standard"]).splitlines() \
+        # -z で受けるのは、日本語などの名前に git が引用符を付けて出し、その名前では開けずに飛ばしてしまうため
+        files = [f for f in run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]).split("\0") if f] \
             or [str(p) for p in Path(".").rglob("*") if p.is_file()]
         self.scan_files(files, "作業ツリー")
 
@@ -277,8 +302,9 @@ class Audit:
         cmd = ["git", "diff", "--unified=0"] + ([rng] if rng else ["HEAD"])
         path, ln = "?", 0
         for line in run(cmd).splitlines():
-            if line.startswith("+++ b/"):
-                path = line[6:]
+            p = diff_path(line)
+            if p is not None:
+                path = p
                 if not self.allow.path_skip(path):
                     self.scan_filename(path, "差分", STILL)
             elif line.startswith("@@"):
@@ -296,8 +322,9 @@ class Audit:
         for sha in run(["git", "rev-list", "--all"]).split():
             path = "?"
             for line in run(["git", "show", "--unified=0", "--format=", sha]).splitlines():
-                if line.startswith("+++ b/"):
-                    path = line[6:]
+                p = diff_path(line)
+                if p is not None:
+                    path = p
                 elif line.startswith("+") and not line.startswith("+++"):
                     if not self.allow.path_skip(path) and Path(path).suffix.lower() not in BINARY_SUFFIX:
                         self.scan_line(line[1:], "履歴", f"{sha[:8]}:{path}", state)
@@ -320,8 +347,8 @@ class Audit:
             if not self.allow.value_ok(ae) and "@" in ae:
                 self.add("high", "履歴", "著者のメールアドレス", "メールアドレス", ae, state)
         # 一度でも追加されたファイル名
-        present = set(run(["git", "ls-files"]).splitlines())
-        ever = set(run(["git", "log", "--all", "--diff-filter=A", "--name-only", "--format="]).split("\n"))
+        present = set(run(["git", "ls-files", "-z"]).split("\0"))
+        ever = set(run(["git", "log", "-z", "--all", "--diff-filter=A", "--name-only", "--format="]).split("\0"))
         for f in sorted(x for x in ever if x):
             if not self.allow.path_skip(f):
                 self.scan_filename(f, "履歴", state, exists=f in present)
