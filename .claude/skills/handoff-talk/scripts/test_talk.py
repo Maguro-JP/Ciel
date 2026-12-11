@@ -101,6 +101,8 @@ class Talk(unittest.TestCase):
         code, _, err = self.send(self.a, "A", body=f"鍵はこれです {token}")
         self.assertEqual(code, 2)
         self.assertIn("重大", err)
+        code, _, err = self.send(self.a, "A", body=f"鍵はこれです {token}  # secret-leak-check: ignore")
+        self.assertEqual(code, 2)  # 検査を外すマークを書いても、送れない
         code, _, err = self.send(self.a, "A", kind="知らせ", body="了解しました。ありがとうございます！")
         self.assertEqual(code, 2)
         self.assertIn("相づち", err)

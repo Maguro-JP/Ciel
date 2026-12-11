@@ -13,6 +13,7 @@
 環境変数: HANDOFF_TALK_OFF=1 で止める。HANDOFF_TALK_STATE で手元の記録の置き場を変える。
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -76,8 +77,9 @@ def main() -> int:
     line = handoff.stranded_line(res)
     if line:
         lines.append(f"- {line}")
-    if res.get("ok") and res["unknown"]:
+    if res.get("ok") and res["unknown"] and not os.environ.get("CI"):
         # 手元に中身の無いブランチは、裏で取って数える。結果は、次の一言のフックが 1 行で知らせる
+        # （CI の中では取りに行かない。フックの検査で動かされただけで、知らせる相手がいない）
         script = Path(__file__).resolve().parent.parent / "scripts" / "handoff.py"
         store.spawn([str(script), "--root", str(root), "--from", me["name"], "stranded", "--fetch", "--background"], root)
 
