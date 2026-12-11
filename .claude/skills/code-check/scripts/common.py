@@ -19,8 +19,10 @@ CODE_EXT = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".bash"}
 IGNORE_LINE = "code-check: ignore"
 IGNORE_FILE = "code-check: ignore-file"
 SEV_ORDER = {"重大": 0, "注意": 1, "情報": 2}
-# 配った先にスキルが無いとき、Ciel の clone の物を使う（repo_check.py と同じ決まり）
-CIEL_SKILLS = Path(os.environ.get("CIEL_ROOT", "/home/user/Ciel")) / ".claude" / "skills"
+# 配った先にスキルが無いとき、Ciel の clone の物を使う。CIEL_ROOT が無ければ、このスクリプトを置いた clone のスキル
+# （別の場所に置いた clone でも動くように、場所を決め打ちにしない）
+CIEL_SKILLS = (Path(os.environ["CIEL_ROOT"]) / ".claude" / "skills" if os.environ.get("CIEL_ROOT")
+               else Path(__file__).resolve().parents[2])
 
 
 @dataclass
