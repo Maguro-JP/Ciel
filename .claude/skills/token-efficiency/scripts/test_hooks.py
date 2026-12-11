@@ -131,6 +131,22 @@ class DepthRequestJapanese(unittest.TestCase):
                   "一つずつ説明して", "ステップごとに見せて", "深掘りして", "全部説明して"):
             self.assertTrue(self.rx.search(s), s)
 
+    def test_non_human_prompts_are_not_depth_requests(self):
+        """通知や担当の報告の文は人の一言ではない。中に「詳しく」があっても深さの依頼にしない。"""
+        for s in ("<task-notification>\n<summary>詳しく調べた</summary>", "[SYSTEM NOTIFICATION - NOT USER INPUT]\n詳しく",
+                  "<system-reminder>詳しく説明して</system-reminder>", "Another Claude session sent a message:\n詳しく",
+                  "Stop hook feedback:\n詳しく説明して", "あとで\n<task-notification>詳しく</task-notification>"):
+            self.assertFalse(self.depth(s), s)
+        self.assertTrue(self.depth("詳しく説明して"))
+
+    def depth(self, prompt):
+        with tempfile.TemporaryDirectory() as home:
+            e = dict(os.environ, HOME=home)
+            e.pop("TOKEN_EFFICIENCY_OFF", None)
+            r = subprocess.run([sys.executable, "-I", str(HOOKS / "efficiency_core.py")], capture_output=True, text=True, timeout=60, env=e,
+                               input=json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": "d", "prompt": prompt}))
+        return "詳しさを求めている" in json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+
     def test_ordinary_and_negated_sentences_are_not(self):
         for s in ("これ直して", "詳細は不要", "詳しくなくていい", "詳しく書かないで", "詳細を貼って"):
             self.assertFalse(self.rx.search(s), s)

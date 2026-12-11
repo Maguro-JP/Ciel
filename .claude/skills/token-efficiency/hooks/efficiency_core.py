@@ -50,6 +50,13 @@ DEPTH_REQUEST = re.compile(
     re.IGNORECASE,
 )
 
+# 人の一言ではない文（通知、担当の報告、フックの差し戻し）。中に「詳しく」などがあっても深さの依頼にしない。
+# 形は auto-dev の agent_gate.py と do_gate.py の NOT_HUMAN と同じに、system-reminder と他のセッションからの文を足した
+# （ほかのスキルの部品は import しない。スキルを単体で配るため）。
+NOT_HUMAN = re.compile(r"^\s*(?:Stop hook feedback|\[SYSTEM NOTIFICATION|<task-notification>|<wake\b|<event\b|<system-reminder"
+                       r"|<local-command|<command-(?:name|message)>|\[Request interrupted|This session is being continued"
+                       r"|Another Claude session sent a message)")
+
 DEPTH_OVERRIDE = (
     "ユーザーが詳しさを求めている。トークン節約の歯止めが効く場面で、頼まれた分は全部書く。"
     "短さはデフォルトであって、はっきりした依頼より上ではない。前置きと同じことの繰り返しだけは削る。"
@@ -90,7 +97,7 @@ def main() -> None:
     except ValueError:
         refresh = 10
 
-    if DEPTH_REQUEST.search(prompt):
+    if not (NOT_HUMAN.match(prompt) or "<task-notification>" in prompt[:600]) and DEPTH_REQUEST.search(prompt):
         text = DEPTH_OVERRIDE
     elif turn == 1 or turn % refresh == 0:
         text = _read("CORE.md", FALLBACK_CORE)
