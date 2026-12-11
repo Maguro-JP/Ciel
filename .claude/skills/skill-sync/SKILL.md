@@ -138,7 +138,8 @@ done
 
 ## ブランチと PR の名前
 
-配布のブランチは `claude/SYNC-<YYYYMMDD>`、PR のタイトルは `SYNC: <1行>`（work-style「名前の付け方」）。
+配布のブランチは `claude/SYNC-<YYYYMMDD>`、PR のタイトルは `SYNC: <1行>（<配る元のコミット>）`（work-style「名前の付け方」）。
+配る相手とベースは、覚えている一覧を使わず、`scripts/targets.py` で毎回出す（`references/distribution.md` の「配る相手とベース」）。
 
 ## 原則
 
