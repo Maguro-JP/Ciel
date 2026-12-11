@@ -116,6 +116,15 @@ class Hooks(unittest.TestCase):
         rows = [user("直して"), assistant("呼びます"), result("プルリク"), assistant("★ 済み: PR を出しました。")]
         self.assertEqual(self.run_check(rows)[0], 0)
 
+    def test_notice_or_peer_report_does_not_split_the_turn(self):
+        # 通知や届いた報告は人の一言ではない。その前の自分の文も、このターンとして検査する
+        for notice in (user("<task-notification>終わりました</task-notification>"),
+                       dict(user("担当の報告です"), origin={"kind": "peer"}),
+                       dict(user("通知"), isMeta=True)):
+            code, err = self.run_check([user("直して"), assistant("★ 済み: プルリクを出しました。"), notice, assistant("★ 続けます。")])
+            self.assertEqual(code, 2, notice)
+            self.assertIn("「プルリク」→「PR」", err)
+
     def test_retry_and_off_pass(self):
         rows = [user("直して"), assistant("プルリク")]
         self.assertEqual(self.run_check(rows, active=True)[0], 0)
