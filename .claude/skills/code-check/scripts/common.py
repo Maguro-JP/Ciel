@@ -47,7 +47,8 @@ def run(cmd, cwd, timeout=300, env=None):
     if env:
         e.update(env)
     try:
-        r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout, env=e)
+        # errors="replace": -z で受けた一覧に UTF-8 でない名前が 1 つあっても、そこで落ちずに、ほかのファイルを見る
+        r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, errors="replace", timeout=timeout, env=e)
         return r.returncode, (r.stdout + r.stderr)
     except subprocess.TimeoutExpired:
         return 124, "timeout"
@@ -114,12 +115,36 @@ def merge_base(root: Path, base: str) -> str:
 
 def changed(root: Path, base: str) -> list:
     """base との分かれ目から変わったファイル（コミット済みと作業ツリーの両方）と、追跡していない新しいファイル。"""
+    # 一覧は -z で受ける。日本語などの名前に git が引用符を付けて出し、その名前のファイルは無いので、検査から黙って抜けるため
     names = set()
-    out = git(root, "diff", "--name-only", "--diff-filter=ACMR", merge_base(root, base))
-    names.update(l for l in out.splitlines() if l.strip())
-    out = git(root, "ls-files", "--others", "--exclude-standard")
-    names.update(l for l in out.splitlines() if l.strip())
+    out = git(root, "diff", "--name-only", "-z", "--diff-filter=ACMR", merge_base(root, base))
+    names.update(p for p in out.split("\0") if p)
+    out = git(root, "ls-files", "-z", "--others", "--exclude-standard")
+    names.update(p for p in out.split("\0") if p)
     return sorted(p for p in names if not is_skipped(p) and (root / p).is_file())
+
+
+C_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r", b"t": b"\t", b"v": b"\v"}
+
+
+def added_path(line: str):
+    """差分の「+++ b/名前」の行から、ファイルの名前を返す。その行でなければ None。
+
+    git は、日本語・引用符・バックスラッシュのある名前を "b/\\350\\250\\210.py" の形（C の書き方、バイトは 8 進）で出し、
+    空白のある名前の後ろにはタブを付ける。そのまま読むと、そのファイルの変えた行が分からなくなるので、元の名前に戻す
+    （secret-leak-check の scan.py と同じ読み方）。
+    """
+    if line.endswith("\t"):
+        line = line[:-1]
+    if line.startswith("+++ b/"):
+        return line[6:]
+    if line.startswith('+++ "b/') and line.endswith('"'):
+        raw = re.sub(rb"\\([0-7]{3}|.)",
+                     lambda m: bytes([int(m.group(1), 8)]) if len(m.group(1)) == 3
+                     else C_ESCAPES.get(m.group(1), m.group(1)),
+                     line[7:-1].encode("utf-8", "replace"))
+        return raw.decode("utf-8", "replace")
+    return None
 
 
 def changed_lines(root: Path, base: str) -> dict:
@@ -127,8 +152,7 @@ def changed_lines(root: Path, base: str) -> dict:
     out, cur = {}, None
     for line in git(root, "diff", "-U0", "--diff-filter=ACMR", merge_base(root, base)).splitlines():
         if line.startswith("+++ "):
-            p = line[4:].strip()
-            cur = p[2:] if p.startswith("b/") else None
+            cur = added_path(line)
             if cur:
                 out.setdefault(cur, set())
         elif line.startswith("@@") and cur:

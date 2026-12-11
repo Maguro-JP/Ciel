@@ -101,5 +101,37 @@ class Fixture(unittest.TestCase):
         self.assertIn("文体の混在", out)
 
 
+class GitNames(unittest.TestCase):
+    """git の差分と一覧から名前を読む所。git は、日本語や引用符のある名前に引用符を付け、空白のある名前の後ろにタブを付けて出す。
+    そのまま読むと、その文書は検査から黙って抜けるか、直前のファイルの名前で出る。"""
+
+    def found_under_their_own_names(self, names):
+        with tempfile.TemporaryDirectory() as t:
+            git = lambda *a: subprocess.run(["git", "-C", t, *a], capture_output=True, text=True, check=True)
+            git("init", "-q", "-b", "main")
+            Path(t, "plain.md").write_text("正しい文です。\n", encoding="utf-8")
+            git("add", "-A")
+            git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "a")
+            for n in names:
+                try:
+                    Path(t, n).write_text("这は中国語の字が混ざった文です。\n", encoding="utf-8")
+                except OSError:
+                    self.skipTest(f"この環境では {n!r} という名前のファイルを作れない")
+            git("add", "-A")
+            for mode in (["--diff"], []):  # 差分と、追跡しているファイルの全部
+                with self.subTest(mode=mode):
+                    r = subprocess.run([sys.executable, "-I", str(PROOF), *mode, "--no-textlint", "--no-ai"], cwd=t, capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertIn(f"重大 {len(names)} /", r.stdout)
+                    for n in names:
+                        self.assertIn(f" {n}:1  ", r.stdout)
+
+    def test_a_document_with_a_japanese_name_or_a_space_is_checked_under_its_own_name(self):
+        self.found_under_their_own_names(["メモ.md", "a b.md", "メモ 2.md"])
+
+    def test_a_document_with_a_quote_or_a_backslash_is_checked_under_its_own_name(self):
+        self.found_under_their_own_names(['q"uote.md', "back\\slash.md"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

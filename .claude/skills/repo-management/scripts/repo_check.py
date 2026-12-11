@@ -36,7 +36,8 @@ def script(root: Path, rel: str):
 
 def run(cmd, cwd, timeout=300):
     try:
-        r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+        # errors="replace": -z で受けた一覧に UTF-8 でない名前が 1 つあっても、一覧の全部を失わずに、ほかのファイルを見る
+        r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, errors="replace", timeout=timeout)
         return r.returncode, (r.stdout + r.stderr).strip()
     except subprocess.TimeoutExpired:
         return 124, "timeout"
@@ -200,7 +201,8 @@ def stage_vuln(root):
 
 def stage_tidy(root):
     stage = "整理整頓（tidy）"
-    files = git(root, "ls-files").splitlines()
+    # -z で受ける。日本語などの名前に git が引用符を付けて出し、名前の終わりが合わずに、余計なファイルと .py が黙って抜けるため
+    files = [f for f in git(root, "ls-files", "-z").split("\0") if f]
     junk = [f for f in files if JUNK.search(f)]
     gi = (root / ".gitignore").read_text(encoding="utf-8", errors="replace") if (root / ".gitignore").is_file() else ""
     want = []

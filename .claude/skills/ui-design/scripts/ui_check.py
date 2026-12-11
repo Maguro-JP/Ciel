@@ -122,9 +122,10 @@ def added_lines(base: str, path: str):
 
 
 def changed_files(base: str):
-    r = subprocess.run(["git", "diff", "--name-only", base], capture_output=True, text=True)
-    s = subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], capture_output=True, text=True)
-    return [p for p in (r.stdout + s.stdout).splitlines() if p.strip() and Path(p).is_file()]
+    # -z で受ける。日本語などの名前に git が引用符を付けて出し、その名前のファイルは無いので、変えた画面が検査から黙って抜けるため
+    r = subprocess.run(["git", "diff", "--name-only", "-z", base], capture_output=True, text=True, errors="replace")
+    s = subprocess.run(["git", "ls-files", "-z", "--others", "--exclude-standard"], capture_output=True, text=True, errors="replace")
+    return [p for p in (r.stdout + s.stdout).split("\0") if p.strip() and Path(p).is_file()]
 
 
 def report(found):

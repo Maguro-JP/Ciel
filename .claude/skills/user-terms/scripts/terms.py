@@ -125,9 +125,10 @@ def is_exempt(path: str) -> bool:
 
 def check_diff(base: str) -> int:
     rows = load_table()
-    r = subprocess.run(["git", "diff", "--name-only", "--diff-filter=AM", base, "--", "*.md", "*.txt"], capture_output=True, text=True)
+    # -z で受け、NUL で区切る。日本語などの名前に git が引用符を付けて出し、空白で区切ると空白のある名前も切れて、文書が検査から黙って抜けるため
+    r = subprocess.run(["git", "diff", "--name-only", "-z", "--diff-filter=AM", base, "--", "*.md", "*.txt"], capture_output=True, text=True, errors="replace")
     total = 0
-    for f in r.stdout.split():
+    for f in r.stdout.split("\0"):
         if is_exempt(f) or not Path(f).is_file():
             continue
         nums = added_lines(base, f)

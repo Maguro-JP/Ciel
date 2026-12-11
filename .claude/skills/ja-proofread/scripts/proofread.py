@@ -324,12 +324,35 @@ def line_context(path):
     return ctx
 
 
+C_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r", b"t": b"\t", b"v": b"\v"}
+
+
+def added_path(line):
+    """差分の「+++ b/名前」の行から、ファイルの名前を返す。その行でなければ None。
+
+    git は、日本語・引用符・バックスラッシュのある名前を "b/\\343\\203\\241.md" の形（C の書き方、バイトは 8 進）で出し、
+    空白のある名前の後ろにはタブを付ける。そのまま読むと、その文書は検査から黙って抜けるか、直前のファイルの名前で
+    出るので、元の名前に戻す（secret-leak-check の scan.py と同じ読み方）。
+    """
+    if line.endswith("\t"):
+        line = line[:-1]
+    if line.startswith("+++ b/"):
+        return line[6:]
+    if line.startswith('+++ "b/') and line.endswith('"'):
+        raw = re.sub(rb"\\([0-7]{3}|.)",
+                     lambda m: bytes([int(m.group(1), 8)]) if len(m.group(1)) == 3
+                     else C_ESCAPES.get(m.group(1), m.group(1)),
+                     line[7:-1].encode("utf-8", "replace"))
+        return raw.decode("utf-8", "replace")
+    return None
+
+
 def iter_diff(rng):
     out = run(["git", "diff", "--unified=0"] + ([rng] if rng else ["HEAD"]))
     docs, path, ln = defaultdict(list), "?", 0
     for line in out.splitlines():
-        if line.startswith("+++ b/"):
-            path = line[6:]
+        if (p := added_path(line)) is not None:
+            path = p
         elif line.startswith("@@"):
             m = re.search(r"\+(\d+)", line)
             ln = int(m.group(1)) if m else 0
@@ -375,7 +398,8 @@ def main():
                 p.line(URL.sub(" ", CODE_SPAN.sub(" ", text)), f"{path}:{ln}", measure=kind != "front")
         label = f"差分 {a.diff or 'HEAD'}"
     else:
-        files = a.files or [f for f in run(["git", "ls-files"]).splitlines() if Path(f).suffix.lower() in PROSE_SUFFIX]
+        # -z で受ける。日本語などの名前に git が引用符を付けて出し、その名前では拡張子も合わず、開けなくなるため
+        files = a.files or [f for f in run(["git", "ls-files", "-z"]).split("\0") if Path(f).suffix.lower() in PROSE_SUFFIX]
         for f in files:
             try:
                 p.document(f, Path(f).read_text(errors="replace"))

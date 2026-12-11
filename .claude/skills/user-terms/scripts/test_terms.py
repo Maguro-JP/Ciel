@@ -185,6 +185,29 @@ class Hooks(unittest.TestCase):
         self.assertNotIn("b.py", r.stdout)
         self.assertIn("用語 注意 1 件", r.stdout)
 
+    def test_diff_sees_documents_with_japanese_names_or_spaces(self):
+        # git は、日本語などの名前に引用符を付けて出す。そのまま読むか、空白で区切ると、その名前のファイルは無いので、文書が検査から黙って抜ける
+        repo = self.dir / "repo"
+        repo.mkdir()
+        g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, check=True)
+        g("init", "-q", "-b", "main")
+        (repo / "a.md").write_text("x\n", encoding="utf-8")
+        g("add", "."), g("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "a")
+        names = ["メモ.md", "a b.md", "メモ 2.txt"]
+        for n in names:
+            (repo / n).write_text("プルリクを足した行\n", encoding="utf-8")
+        try:  # UTF-8 でない名前が 1 つあっても、そこで落ちずに、ほかの文書を見る
+            with open(os.path.join(os.fsencode(str(repo)), b"bad\xff.md"), "wb") as f:
+                f.write(b"x\n")
+        except (OSError, ValueError):
+            pass  # この環境では、その名前のファイルを作れない
+        g("add", ".")
+        r = subprocess.run([sys.executable, str(TERMS), "--diff", "HEAD"], cwd=str(repo), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for n in names:
+            self.assertIn(f" {n}:1 「プルリク」→「PR」", r.stdout)
+        self.assertIn("用語 注意 3 件", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

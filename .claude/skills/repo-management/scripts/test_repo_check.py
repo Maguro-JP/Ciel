@@ -106,6 +106,20 @@ class Check(unittest.TestCase):
         self.assertTrue((self.root / "out.md").is_file())
         self.assertIn("リポジトリ管理: OK", data["summary"])
 
+    def test_tidy_stage_sees_files_with_japanese_names(self):
+        # git は、日本語などの名前に引用符を付けて出す。そのまま読むと、名前の終わりが合わずに、余計なファイルと .py が黙って抜ける
+        try:  # UTF-8 でない名前が 1 つあっても、一覧の全部を失わずに、ほかのファイルを見る
+            with open(os.path.join(os.fsencode(str(self.root)), b"bad\xff.txt"), "wb") as f:
+                f.write(b"x\n")
+        except (OSError, ValueError):
+            pass  # この環境では、その名前のファイルを作れない
+        make_repo(self.root, {"記録.log": "x\n", "道具.py": "print(1)\n"})
+        code, data = run_check(self.root, self.empty, self.state)
+        self.assertEqual(code, 0, data)
+        why = self.rows(data)["整理整頓"]["根拠"]
+        self.assertIn("余計なファイル 1、", why)
+        self.assertIn("__pycache__/", why)
+
     def test_good_repo(self):
         if not (CIEL / ".claude" / "skills" / "secret-leak-check").is_dir():
             self.skipTest("Ciel のスキルが手元に無い")
