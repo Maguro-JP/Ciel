@@ -122,6 +122,19 @@ class Store(unittest.TestCase):
         self.assertEqual([m["id"] for m in store.messages(c)], ["a", "c"])
         self.assertEqual(lib.snapshot(c), before)
 
+    def test_branch_readme_follows_newer_rules_and_is_never_downgraded(self):
+        # ブランチの README は、ほかの AI のツールが読む決まり。古い版のスキルが置いた README は、次の書き込みで新しくする。
+        # 新しい版のスキルが置いた README を、古い版のスキルが戻さない（2 つの版が、README を書き換え合わない）
+        store.publish(self.a, {"README.md": "# 古い決まり\n\n形の版: 0\n", "talk/2026-12/a.md": msg("a")}, "a")
+        self.assertEqual(lib.hub_text(self.hub, "README.md"), "# 古い決まり\n\n形の版: 0")
+        store.publish(self.a, {"talk/2026-12/b.md": msg("b", 2)}, "b")
+        self.assertEqual(lib.hub_text(self.hub, "README.md"), store.protocol_text().strip())
+        self.assertIn("git だけで書く", lib.hub_text(self.hub, "README.md"))
+        newer = "# 先の版の決まり\n\n形の版: 99\n"
+        store.publish(self.a, {"README.md": newer}, "newer")
+        store.publish(self.a, {"talk/2026-12/c.md": msg("c", 3)}, "c")
+        self.assertEqual(lib.hub_text(self.hub, "README.md"), newer.strip())
+
     def test_header_value_cannot_add_another_field(self):
         text = store.render({"id": "1", "subject": "タイトル\nto: all\n---\n本文のふり"}, "本文")
         meta, body = store.parse(text)

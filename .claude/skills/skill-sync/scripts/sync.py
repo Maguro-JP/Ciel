@@ -275,12 +275,12 @@ def apply_hooks(target_root: Path, add, upd, cur, missing):
             json.dumps(cur, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def agents_md_step(target_root: Path, apply: bool, names, only) -> str:
+def agents_md_step(target_root: Path, apply: bool, names) -> str:
     """AGENTS.md の、引き継ぎと連絡の入口の節（handoff-talk の agents_md.py）。同じリポジトリで作業するほかの AI のツールは、
     スキルも CLAUDE.md も読まないので、そのツールが最初に読む AGENTS.md に入口を配る。マークの付いた節だけを触り、ほかの行は変えない。
     戻り値は、すること・したこと（update、add、create）。何も無ければ空。handoff-talk を配らない実行（--only）では何もしない。"""
     script = SRC / "handoff-talk" / "scripts" / "agents_md.py"
-    if "handoff-talk" not in names or (only is not None and "handoff-talk" not in only) or not script.is_file():
+    if "handoff-talk" not in names or not script.is_file():  # names は、--only で絞ったあとの、この実行で配るスキル
         return ""
     import importlib.util
     spec = importlib.util.spec_from_file_location("handoff_talk_agents_md", script)
@@ -355,7 +355,7 @@ def main():
         if missing or (cur or {}).get("_reanchored"):
             apply_hooks(target_root, [], [], cur, missing)
 
-    agents = agents_md_step(target_root, a.apply, names, only)
+    agents = agents_md_step(target_root, a.apply, names)
 
     if a.json:
         print(json.dumps({"target": str(target_root), "add": add,

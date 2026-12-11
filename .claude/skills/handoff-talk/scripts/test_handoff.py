@@ -146,13 +146,16 @@ class Handoff(unittest.TestCase):
     def test_stranded_counts_only_work_that_is_not_in_main(self):
         base = lib.g(self.a, "rev-parse", "HEAD")
         for branch, files in (("claude/FIX-left", ["l1.txt", "l2.txt"]), ("claude/squashed", ["s.txt"]), ("claude/SYNC-20260105", ["y.txt"]),
-                              ("team/other", ["o.txt"])):
+                              ("claude/split", ["p1.txt", "p2.txt"]), ("team/other", ["o.txt"])):
             lib.g(self.a, "checkout", "-q", "-b", branch, base)
             for f in files:
                 commit(self.a, f, date=OLD, email="someone@example.invalid" if branch == "team/other" else None)  # ほかの人の作業
             lib.g(self.a, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
         lib.g(self.a, "checkout", "-q", "main")
         commit(self.a, "s.txt", date=OLD, message="squash: s")  # squashed の中身を、別のコミットで main に入れる
+        commit(self.a, "s.txt", text="あとで変えた\n", date=OLD, message="s を変える")  # そのあとに main が同じ所を変えた（マージの木では見分けられない）
+        commit(self.a, "p1.txt", date=OLD, message="p1 だけ")  # split の中身を、2 つのコミットに分けて main に入れる（同じ差分のコミットは無い）
+        commit(self.a, "p2.txt", date=OLD, message="p2 だけ")
         lib.g(self.a, "push", "-q", "origin", "HEAD:main")
         lib.g(self.a, "push", "-q", "origin", f"{base}:refs/heads/claude/merged")  # main に入っている
         lib.g(self.a, "fetch", "-q", "origin")
@@ -161,7 +164,7 @@ class Handoff(unittest.TestCase):
             res = handoff.stranded(self.a)
             self.assertTrue(res["ok"])
             self.assertEqual([(r["name"], r["ahead"]) for r in res["rows"]], [("claude/FIX-left", 2)])
-            self.assertEqual([r["name"] for r in res["inside"]], ["claude/squashed"])
+            self.assertEqual(sorted(r["name"] for r in res["inside"]), ["claude/split", "claude/squashed"])
             line = handoff.stranded_line(res)
             self.assertIn("1 本、合計 2 コミット", line)
             self.assertIn("2026-01-05 10:00", line)

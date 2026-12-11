@@ -88,7 +88,7 @@ main に入っていない作業のブランチ（入力: リモート。出力:
 
 ## 実装
 - スキル handoff-talk を足した。auto-dev と long-dev のサイクルの最初と終わり、skill-upkeep の観察（`observe.py` の 2 つ目の表）、tidy と patrol のブランチの数え方、skill-sync の配布（AGENTS.md の節）につないだ
-- テストの出力: `8 passed`（test_htstore.py）、`6 passed`（test_talk.py）、`8 passed`（test_handoff.py）、`7 passed`（test_ht_hooks.py）、`4 passed`（test_agents_md.py）。1 本ずつ流した
+- テストの出力: `9 passed`（test_htstore.py）、`6 passed`（test_talk.py）、`8 passed`（test_handoff.py）、`7 passed`（test_ht_hooks.py）、`4 passed`（test_agents_md.py）。1 本ずつ流した
 - フックの登録（`.claude/settings.json` とひな形）は、この作業ではしていない。本物のリモートの専用のブランチには push していない
 - 一時のリポジトリで手で動かした出力（bare のリポジトリと clone 2 つ）:
 
@@ -117,5 +117,6 @@ $ talk.py send（push できないリモート）
 [標準エラー] ❌ 連絡: push できない（fatal: '<一時のディレクトリ>/nowhere.git' does not appear to be a git repository）。手元に残しました（ID c319d604。talk.py sync で送り直す）
 ```
 
-- このリポジトリの本物のリモートに当てて測った（読むだけ。2026-12-12）: SessionStart のフックは 1.39 秒で、差し込みは 196 文字（main に入っていない古い作業のブランチの 1 行）。UserPromptSubmit は 0.07 秒で 0 文字、Stop は 0.08 秒で 0 文字。`handoff.py stranded` は 1.41 秒
-- 同じ計測で分かったこと: 先に進んでいる数だけで数えると、squash マージで main に入った古いブランチが全部「入っていない」に出た。`git cherry` の見分けを足すと、中身の入っている物が分かれた
+- このリポジトリの本物のリモートに当てて測った（読むだけ。2026-12-12）: SessionStart のフックは 1.4〜1.8 秒で、差し込みは 138 文字（main に入っていない古い作業のブランチの 1 行）。UserPromptSubmit は 0.07 秒で 0 文字、Stop は 0.08 秒で 0 文字。`handoff.py stranded` は 1.41 秒
+- 同じ計測で分かったこと: 先に進んでいる数だけで数えると、squash マージで main に入った古いブランチが全部「入っていない」に出た。`git cherry` の見分けを足すと、中身の入っている物が分かれ、残ったのは、main に入っていない物だけになった
+- テストが誤りを捕まえるかの確かめ: 写しの上で、コードを 1 か所ずつ壊して、テストが落ちるかを見た。1 回目は、squash マージの見分けの片方を外しても通った（テストのブランチが、もう片方の見分けにも当たっていた）。テストを、2 つの見分けを別々のブランチで見る形に直した

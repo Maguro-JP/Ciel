@@ -110,7 +110,25 @@ class Hooks(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("main に入っていない作業のブランチが残っています: 1 本、合計 1 コミット", out)
         self.assertIn("handoff.py stranded", out)
+        self.assertNotIn("ほかの AI からの連絡", out)  # 機械で数えた事実で、ほかの AI の連絡ではない
         self.assertEqual(lib.snapshot(self.b), before)  # 知らせるだけで、マージしない
+
+        # 連絡の側が長いときは、連絡の側を切る。作業のブランチの行（見るコマンドまで）は残す
+        lib.g(self.a, "checkout", "-q", "main")
+        (self.a / ".claude").mkdir()
+        (self.a / ".claude" / "checkpoint.md").write_text("- 何をしているか: 直し\n- 次の一手: " + "入力の検査を直して、テストを通す。" * 5 + "\n", encoding="utf-8")
+        long_name = "codex-" + "a1b2c3d4" * 4
+        env = dict(self.env, HANDOFF_TALK_FROM=long_name)
+        self.assertEqual(lib.run("handoff.py", self.a, "", "write", "--release", env=env)[0], 0)
+        code, _, err = lib.run("talk.py", self.a, "", "send", "--to", "all", "--kind", "質問", "--subject", "とても長いタイトルの質問です。" * 5,
+                               "--body-file", "-", env=env, stdin="main の検査が落ちています。直した人はいますか。")
+        self.assertEqual(code, 0, err)
+        code, out, err = lib.hook("talk_start.py", self.b, self.event("SessionStart", "sid-B3", source="startup"), self.env)
+        out = out.rstrip("\n")
+        self.assertEqual((code, err), (0, ""))
+        self.assertLessEqual(len(out), 400)
+        self.assertIn("…", out)
+        self.assertTrue(out.endswith("handoff.py stranded で中身を見てから続ける"), out)
 
     def test_prompt_hook_is_silent_then_reports_failure_and_news_once(self):
         with lib.environ(self.env):
