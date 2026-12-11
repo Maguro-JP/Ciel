@@ -204,16 +204,30 @@ def same_pr(pr: str, pr_number: int, repo: str = "") -> bool:
     リポジトリを言わない呼び出しと、リポジトリの分からない記録（owner か repo の無い呼び出し）は、番号だけで比べる。
     """
     name, _, number = pr.rpartition("#")
-    if number != str(pr_number):
-        return False
+    return number == str(pr_number) and same_repo(name, repo)
+
+
+def same_repo(name: str, repo: str) -> bool:
+    """記録の中のリポジトリ（Owner/Repo）が、そのリポジトリか。どちらかが分からないときは、同じとして読む。"""
     owner, _, project = name.partition("/")
     if not repo or not owner or not project:
         return True
     return name.lower() == repo.lower()
 
 
+# ブランチに push するツール。PR の番号を持たないので、番号では、どの PR への push かを決められない
+BRANCH_PUSH_TOOLS = ("push_files", "create_or_update_file")
+
+
+def branch_push(a: dict, repo: str) -> bool:
+    """PR の番号の無い、そのリポジトリのブランチへの push か。どの PR か分からない Bash の push と同じに、push として数える。
+    数えないと、通った通知のあとに中身を変えても、通知が古いと分からない。"""
+    name, _, number = a["pr"].rpartition("#")
+    return not number and any(t in a["tool"] for t in BRANCH_PUSH_TOOLS) and same_repo(name, repo)
+
+
 def pushed_after(state: dict, line: int, pr_number: int, repo: str = "") -> bool:
-    """その行より後ろに、その PR への push か作成があるか。どの PR か分からない Bash の push も数える。
+    """その行より後ろに、その PR への push か作成があるか。どの PR か分からない Bash の push と、番号の無いブランチへの push も数える。
     別のリポジトリの同じ番号の PR への呼び出しは、この PR への push ではないので数えない。"""
     def after(a: dict) -> bool:
         if a["line"] <= line:
@@ -223,7 +237,7 @@ def pushed_after(state: dict, line: int, pr_number: int, repo: str = "") -> bool
             # この PR への、結果がまだ無いマージの呼び出し。マージの前のフックが判定している最中の呼び出し自身が、記録に入っていることがある。
             # まだ何も起きていないので、通知のあとの push に数えない（数えると、通った PR のマージが 1 回止まり、同じ呼び出しの 2 回目で通る）
             return False
-        return same or a["tool"] == "Bash"
+        return same or a["tool"] == "Bash" or branch_push(a, repo)
 
     return any(after(a) for a in state["acts"])
 

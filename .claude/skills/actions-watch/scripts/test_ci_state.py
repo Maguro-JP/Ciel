@@ -97,6 +97,21 @@ class State(unittest.TestCase):
         # リポジトリの分からない呼び出し（owner と repo の無い物）は、これまでどおり番号で数える
         self.assertTrue(ci_state.latest(after_event({"pullNumber": 12}), 12, "Owner/Repo")["stale"])
 
+    def test_a_branch_push_without_a_pr_number_is_a_push_after_the_event(self):
+        # B-071: push_files と create_or_update_file はブランチに push するので PR の番号を持たず、通知のあとの push に数えられていなかった
+        def stale_after(name, inp):
+            call = (name, inp)
+            tid = assistant("", [call])["message"]["content"][0]["id"]
+            p = write([user("go"), user(event("check_suite.completed")), assistant("", [call]), tool_result(tid, "ok")])
+            return ci_state.latest(ci_state.read(p), 12, "Owner/Repo")["stale"]
+
+        self.assertTrue(stale_after("mcp__github__push_files", {"owner": "Owner", "repo": "Repo", "branch": "fix"}))
+        self.assertTrue(stale_after("mcp__github__create_or_update_file", {"owner": "owner", "repo": "repo", "branch": "fix", "path": "a.txt"}))
+        # 別のリポジトリのブランチへの push は、この PR への push ではない
+        self.assertFalse(stale_after("mcp__github__push_files", {"owner": "Other", "repo": "Lib", "branch": "fix"}))
+        # PR の作成は push ではないので、番号が無くても数えない（これまでどおり）
+        self.assertFalse(stale_after("mcp__github__create_pull_request", {"owner": "Owner", "repo": "Repo", "head": "other"}))
+
     def test_event_without_sha_does_not_swallow_the_next_one(self):
         ready = ('<wake reason="external-event"><event source="github" kind="pull_request.ready_for_review" from="system" trust="relay">\n'
                  '<!-- The PR was marked ready for review. -->\n{"actor":"someone","pr":"Owner/Repo#12"}\n</event></wake>')
@@ -271,6 +286,14 @@ class MergeGate(unittest.TestCase):
         tid = assistant("", [other])["message"]["content"][0]["id"]
         code, out = self.pre([user(event("check_suite.completed")), user("お願い"), assistant("", [other]), tool_result(tid, '{"merged": true}')])
         self.assertEqual(code, 0, out)
+
+    def test_push_files_after_the_event_blocks_the_merge(self):
+        # B-071: 通った通知のあとに push_files で中身を変えても、マージの前のフックが通していた
+        push = ("mcp__github__push_files", {"owner": "Owner", "repo": "Repo", "branch": "fix"})
+        tid = assistant("", [push])["message"]["content"][0]["id"]
+        code, out = self.pre([user(event("check_suite.completed")), user("お願い"), assistant("", [push]), tool_result(tid, "ok")])
+        self.assertEqual(code, 2, out)
+        self.assertIn("通知のあとに push している", out)
 
 
 def bash(tid, cmd):
