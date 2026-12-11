@@ -132,6 +132,28 @@ class GitNames(unittest.TestCase):
     def test_a_document_with_a_quote_or_a_backslash_is_checked_under_its_own_name(self):
         self.found_under_their_own_names(['q"uote.md', "back\\slash.md"])
 
+    def test_a_line_that_looks_like_a_name_line_and_git_settings_do_not_change_the_name(self):
+        # 足した行の中身が「++ b/…」で始まると、差分では名前の行（+++ b/…）と同じ形になる。行の頭だけで見分けると、続く行を
+        # 中身に書かれた名前の物として読み、文書でない名前なら黙って飛ばす。diff.noprefix などの設定があると、名前の前の字が
+        # 変わって、名前の行を 1 つも読めない
+        with tempfile.TemporaryDirectory() as t:
+            git = lambda *a: subprocess.run(["git", "-C", t, *a], capture_output=True, text=True, check=True)
+            git("init", "-q", "-b", "main")
+            Path(t, "plain.md").write_text("正しい文です。\n", encoding="utf-8")
+            git("add", "-A")
+            git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "a")
+            Path(t, "plain.md").write_text("正しい文です。\n++ b/other.py\n这は中国語の字が混ざった文です。\n", encoding="utf-8")
+            for conf in (None, "diff.noprefix", "diff.mnemonicPrefix"):
+                with self.subTest(conf=conf):
+                    if conf:
+                        git("config", conf, "true")
+                    r = subprocess.run([sys.executable, "-I", str(PROOF), "--diff", "--no-textlint", "--no-ai"], cwd=t, capture_output=True, text=True)
+                    if conf:
+                        git("config", "--unset", conf)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertIn(" plain.md:3  ", r.stdout)
+                    self.assertIn("重大 1 /", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

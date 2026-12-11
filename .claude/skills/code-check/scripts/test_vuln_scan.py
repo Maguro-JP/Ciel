@@ -197,6 +197,26 @@ class Repo(unittest.TestCase):
     def test_changed_sees_files_with_a_quote_or_a_backslash(self):
         self.changed_files_keep_their_own_names(['q"uote.py', "back\\slash.py", 'new"quote.py'])
 
+    def test_changed_lines_keep_their_file_after_a_line_that_looks_like_a_name_line_and_under_git_settings(self):
+        # 足した行の中身が「++ b/…」で始まると、差分では名前の行（+++ b/…）と同じ形になる。行の頭だけで見分けると、後ろの
+        # かたまりの行を、中身に書かれた名前に付ける（変えた行の重大が「前からある行」の注意に落ちる）。diff.noprefix などの
+        # 設定があると、名前の前の字が変わって、名前の行を 1 つも読めない
+        from common import changed_lines
+        lines = [f"v{i} = {i}" for i in range(1, 9)]
+        (self.root / "a.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.d, check=True)
+        subprocess.run(["git", "-c", "user.email=t@users.noreply.github.com", "-c", "user.name=t", "commit", "-q", "-m", "a"], cwd=self.d, check=True)
+        lines[1], lines[6] = "++ b/other.py", "v7 = 70"  # 2 行目と 7 行目。離れているので、別のかたまりになる
+        (self.root / "a.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        for conf in (None, "diff.noprefix", "diff.mnemonicPrefix"):
+            with self.subTest(conf=conf):
+                if conf:
+                    subprocess.run(["git", "config", conf, "true"], cwd=self.d, check=True)
+                got = changed_lines(self.root, "HEAD")
+                if conf:
+                    subprocess.run(["git", "config", "--unset", conf], cwd=self.d, check=True)
+                self.assertEqual(got, {"a.py": {2, 7}})
+
     def test_is_test(self):
         self.assertTrue(is_test("tests/test_x.py"))
         self.assertTrue(is_test("a/b.test.ts"))

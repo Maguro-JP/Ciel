@@ -147,19 +147,32 @@ def added_path(line: str):
     return None
 
 
+# 差分の形は git の設定で変わる。色の記号、外の diff、名前の前の字（diff.noprefix、diff.mnemonicPrefix）を、
+# 設定に関わらず同じ形にそろえる。そろえないと、設定のある人の手元でだけ、名前の行を読めなくなる
+DIFF_FORMAT = ["-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]
+
+
 def changed_lines(root: Path, base: str) -> dict:
-    """base との分かれ目から変わった行。{相対パス: 行番号の集合}。追跡していない新しいファイルは入らない（全部の行が新しい）。"""
-    out, cur = {}, None
-    for line in git(root, "diff", "-U0", "--diff-filter=ACMR", merge_base(root, base)).splitlines():
-        if line.startswith("+++ "):
+    """base との分かれ目から変わった行。{相対パス: 行番号の集合}。追跡していない新しいファイルは入らない（全部の行が新しい）。
+
+    名前の行（+++ b/名前）は、ファイルごとの見出し（diff --）から最初の @@ までにだけ出る。@@ のあとの「+++」で始まる行は、
+    足した行の中身。行の頭だけで見分けると、「++ b/…」で始まる中身を名前の行と読み、後ろのかたまりの行を、中身に書かれた
+    名前に付けてしまう（secret-leak-check の scan.py、content-audit の audit.py と同じ見分け方）。
+    """
+    out, cur, in_hunk = {}, None, False
+    for line in git(root, "diff", *DIFF_FORMAT, "--diff-filter=ACMR", merge_base(root, base)).splitlines():
+        if line.startswith("diff --"):
+            cur, in_hunk = None, False
+        elif line.startswith("@@"):
+            in_hunk = True
+            m = re.search(r"\+(\d+)(?:,(\d+))?", line)
+            if m and cur:
+                start, n = int(m.group(1)), int(m.group(2) or 1)
+                out[cur].update(range(start, start + n))
+        elif not in_hunk and line.startswith("+++ "):
             cur = added_path(line)
             if cur:
                 out.setdefault(cur, set())
-        elif line.startswith("@@") and cur:
-            m = re.search(r"\+(\d+)(?:,(\d+))?", line)
-            if m:
-                start, n = int(m.group(1)), int(m.group(2) or 1)
-                out[cur].update(range(start, start + n))
     return out
 
 

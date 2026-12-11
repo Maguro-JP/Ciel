@@ -347,16 +347,30 @@ def added_path(line):
     return None
 
 
+# 差分の形は git の設定で変わる。色の記号、外の diff、名前の前の字（diff.noprefix、diff.mnemonicPrefix）を、
+# 設定に関わらず同じ形にそろえる。そろえないと、設定のある人の手元でだけ、名前の行を読めなくなる
+DIFF_FORMAT = ["--unified=0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]
+
+
 def iter_diff(rng):
-    out = run(["git", "diff", "--unified=0"] + ([rng] if rng else ["HEAD"]))
-    docs, path, ln = defaultdict(list), "?", 0
+    """差分から、文書ごとの足した行を {名前: [(行の番号, 中身)]} で返す。
+
+    名前の行（+++ b/名前）は、ファイルごとの見出し（diff --）から最初の @@ までにだけ出る。@@ のあとの「+」で始まる行は、
+    「+++」で始まっていても足した行の中身。行の頭だけで見分けると、「++ b/…」で始まる中身を名前の行と読み、続く行を
+    中身に書かれた名前の物として読んでしまう（secret-leak-check の scan.py、content-audit の audit.py と同じ見分け方）。
+    """
+    out = run(["git", "diff", *DIFF_FORMAT] + ([rng] if rng else ["HEAD"]))
+    docs, path, ln, in_hunk = defaultdict(list), "?", 0, False
     for line in out.splitlines():
-        if (p := added_path(line)) is not None:
-            path = p
+        if line.startswith("diff --"):
+            in_hunk = False
         elif line.startswith("@@"):
             m = re.search(r"\+(\d+)", line)
-            ln = int(m.group(1)) if m else 0
-        elif line.startswith("+") and not line.startswith("+++"):
+            ln, in_hunk = (int(m.group(1)) if m else 0), True
+        elif not in_hunk:
+            if (p := added_path(line)) is not None:
+                path = p
+        elif line.startswith("+"):
             if Path(path).suffix.lower() in PROSE_SUFFIX or path in ("CLAUDE.md",):
                 docs[path].append((ln, line[1:]))
             ln += 1
