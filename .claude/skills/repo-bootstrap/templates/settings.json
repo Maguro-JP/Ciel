@@ -14,6 +14,11 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/run.sh\" .claude/hooks/lessons.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/run.sh\" .claude/skills/handoff-talk/hooks/talk_start.py",
+            "timeout": 20
           }
         ]
       },
@@ -78,6 +83,11 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/run.sh\" .claude/hooks/skill-nudge.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/run.sh\" .claude/skills/handoff-talk/hooks/talk_prompt.py",
+            "timeout": 10
           }
         ]
       },
@@ -202,6 +212,11 @@
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/run.sh\" .claude/hooks/test.sh",
             "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/run.sh\" .claude/skills/handoff-talk/hooks/handoff_stop.py",
+            "timeout": 10
           }
         ]
       },

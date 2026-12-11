@@ -176,3 +176,14 @@ done
 
 新しいリポジトリへの配り方、テンプレートリポジトリの作り方、
 Routine で回すときの注意は `references/distribution.md` を読む。
+
+## ほかの AI のツールでも使えるようにする
+
+Claude Code のほかの AI のツール（Codex、Gemini CLI、Copilot など）でも、同じスキルを使えるようにする。`sync.py --apply` が、コピーのあとに `scripts/other_tools.py` を動かす。
+
+- `.agents/skills/<名前>` を、`.claude/skills/<名前>` へのリンクにする。Codex と Gemini CLI は `.agents/skills` を探し、Copilot は `.claude/skills` も読む（公式の文書を 2026-12-12 に読んだ。出典は `other_tools.py` の先頭）。写しは作らない
+- `AGENTS.md` に、マークの付いた節を入れる。決まりは `CLAUDE.md` にあること、スキルの置き場、スキルの一覧を書く。スキルを自分で見つけないツールは、ここから読む。マークの外の行は変えない
+- そのリポジトリが自分で `.agents/skills` に置いた物（リンクでない物）には触らない
+- リンクを作れない所（Windows で、git の `core.symlinks` が false）では、節だけが効く
+- フック（検査とゲート）は、Claude Code でしか動かない。ほかのツールは、PR の前に `.claude/skills/verify-before-done/scripts/precheck.py` を自分で動かす
+- 手で動かすとき: `python3 .claude/skills/skill-sync/scripts/other_tools.py --apply`（見るだけなら `--apply` を付けない。直す所があれば終了コード 1）

@@ -1110,3 +1110,16 @@
 - 直したコミット:
 - 修正版:
 - 直した日:
+
+## B-091 content-audit のテスト（test_audit.py）が、~/.config/content-audit/names.txt のある環境で 2 件落ちる（テストが本物の HOME の名前の一覧を読む）
+- 重さ: 軽い
+- 状態: 確認待ち
+- 見つけた日: 2026-12-12 01:52
+- 知った所: テスト一式（scripts/run-tests.py）
+- Issue: #140
+- 症状: content-audit のテスト（test_audit.py）が、~/.config/content-audit/names.txt のある環境で 2 件落ちる（テストが本物の HOME の名前の一覧を読む）
+- 再現の手順: 名前の一覧を ~/.config/content-audit/names.txt に置いて python3 -I .claude/skills/content-audit/scripts/test_audit.py を動かす
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 根拠: テストを空の HOME で動かすように直し、名前の一覧のある環境で test_audit.py の 17 件が通った

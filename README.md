@@ -41,6 +41,7 @@ Claude Code のスキルを作り、集め、直し、配るための公開リ�
 - `scripts/validate.sh` が、スキルとフックを出す前に機械で検査します
 - `skill-sync` で、差分のあるスキルだけを別のリポジトリへ入れ替えられます
 - コミットしたスキルは、スマホや Web のセッションにも届きます
+- Claude Code のほかの AI のツール（Codex、Gemini CLI、Copilot など）でも、同じスキルを使えます（`.agents/skills` と `AGENTS.md`。`skill-sync` の `other_tools.py`）
 
 ## クイックスタート
 
@@ -92,6 +93,8 @@ python3 Ciel/.claude/skills/skill-sync/scripts/sync.py /path/to/repo --apply   #
 .claude/skills/        スキル本体（1 スキル = 1 ディレクトリ）。Ciel 自身でも効く
 .claude/hooks/         全リポジトリに配るフック（言語の決まり、場面の案内、失敗の記録の差し込み）
 .claude/settings.json  フックの登録
+.agents/skills/        ほかの AI のツールが探す置き場（.claude/skills へのリンク。other_tools.py が作る）
+AGENTS.md              ほかの AI のツールが最初に読む入口（決まり、スキルの一覧、引き継ぎと連絡）
 templates/             新しいスキルのひな形と、個人設定のひな形
 scripts/               validate.sh（検証）、install.sh（取り込み）、hooks-smoke.py（フックの煙テスト）、run-tests.py（テストを 1 本ずつ動かす）、コーパスの収集と解析
 docs/                  設計方針、使い方、権限の層、振る舞いの対応表、出典、報告

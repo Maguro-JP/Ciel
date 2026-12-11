@@ -290,6 +290,16 @@ def agents_md_step(target_root: Path, apply: bool, names) -> str:
     return what if what in ("update", "add", "create") else ""
 
 
+def other_tools_step(target_root: Path, apply: bool) -> str:
+    """ほかの AI のツール（Codex、Gemini CLI、Copilot など）向けの、スキルの置き場（.agents/skills のリンク）と AGENTS.md のスキルの節
+    （other_tools.py）。コピーのあとに動かす（リンクの行き先がそろってから）。戻り値は、すること・したことの 1 行。無ければ空。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("skill_sync_other_tools", Path(__file__).resolve().parent / "other_tools.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.run(target_root, apply)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("target")
@@ -356,15 +366,16 @@ def main():
             apply_hooks(target_root, [], [], cur, missing)
 
     agents = agents_md_step(target_root, a.apply, names)
+    others = other_tools_step(target_root, a.apply)
 
     if a.json:
         print(json.dumps({"target": str(target_root), "add": add,
                           "update": upd, "same": same,
                           "hooks_add": h_add, "hooks_update": h_upd, "hooks_stop_guard": guards,
                           "settings_add": [f"{ev} {h.get('command','')}" for ev, _, h in missing],
-                          "agents_md": agents,
+                          "agents_md": agents, "other_tools": others,
                           "applied": a.apply}, ensure_ascii=False, indent=2))
-        return 0 if not (add or upd or h_add or h_upd or guards or missing or fixed or agents) else (0 if a.apply else 1)
+        return 0 if not (add or upd or h_add or h_upd or guards or missing or fixed or agents or others) else (0 if a.apply else 1)
 
     if not add and not upd and not h_add and not h_upd and not guards and not missing and not fixed and not agents:
         return 0          # 差分なし。何も言わない
@@ -388,6 +399,8 @@ def main():
     if agents:
         word = {"update": "節を最新にした", "add": "節を足した", "create": "作った"} if a.apply else {"update": "節が古い", "add": "節が無い", "create": "無い"}
         print(f"  {word[agents]}  AGENTS.md（ほかの AI のツール向けの、引き継ぎと連絡の入口。マークの付いた節だけ）")
+    if others:
+        print(f"  ほかの AI のツール向け: {others}")
     if not a.apply:
         print("--apply で Ciel から入れる。")
     elif SELF in add + upd:

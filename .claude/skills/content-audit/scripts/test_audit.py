@@ -3,7 +3,7 @@
 
   python3 -I .claude/skills/content-audit/scripts/test_audit.py
 """
-import os, subprocess, sys, tempfile, textwrap, unittest
+import atexit, os, shutil, subprocess, sys, tempfile, textwrap, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -23,8 +23,13 @@ def git(cwd, *args):
                         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@users.noreply.github.com"})
 
 
+EMPTY_HOME = tempfile.mkdtemp(prefix="content-audit-test-home-")  # 本物の ~/.config/content-audit/names.txt を読まないための、空の HOME
+atexit.register(shutil.rmtree, EMPTY_HOME, ignore_errors=True)
+
+
 def audit(cwd, *args):
-    r = subprocess.run([sys.executable, "-I", str(AUDIT), *args], cwd=cwd, capture_output=True, text=True)
+    env = {k: v for k, v in os.environ.items() if k != "CONTENT_AUDIT_NAMES"}
+    r = subprocess.run([sys.executable, "-I", str(AUDIT), *args], cwd=cwd, capture_output=True, text=True, env=dict(env, HOME=EMPTY_HOME))
     return r.returncode, r.stdout + r.stderr
 
 
