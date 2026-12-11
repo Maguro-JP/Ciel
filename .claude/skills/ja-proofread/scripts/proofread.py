@@ -15,7 +15,7 @@
 表記: 開く漢字、送り仮名、ゆれ。まとめて数える。決まりは references/rules.md と、そのリポジトリの CLAUDE.md
 コードブロック、表の行、`コード`、URL は見ない。行末に `ja-proofread: ignore` があればその行も見ない。
 """
-import argparse, json, os, re, subprocess, sys, tempfile
+import argparse, json, locale, os, re, subprocess, sys, tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -359,9 +359,11 @@ def iter_diff(rng):
     「+++」で始まっていても足した行の中身。行の頭だけで見分けると、「++ b/…」で始まる中身を名前の行と読み、続く行を
     中身に書かれた名前の物として読んでしまう（secret-leak-check の scan.py、content-audit の audit.py と同じ見分け方）。
     """
-    out = run(["git", "diff", *DIFF_FORMAT] + ([rng] if rng else ["HEAD"]))
+    out = subprocess.run(["git", "diff", *DIFF_FORMAT] + ([rng] if rng else ["HEAD"]), capture_output=True).stdout
     docs, path, ln, in_hunk = defaultdict(list), "?", 0, False
-    for line in out.splitlines():
+    # 行は改行（LF）だけで分ける。splitlines() や text=True は、中身にある改ページや CR でも行を分け、
+    # その後ろを「+」の無い別の行として読み捨てる（secret-leak-check の scan.py と同じ読み方）
+    for line in out.decode(locale.getpreferredencoding(False), "replace").split("\n"):
         if line.startswith("diff --"):
             in_hunk = False
         elif line.startswith("@@"):

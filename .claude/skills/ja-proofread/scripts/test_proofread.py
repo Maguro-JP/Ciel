@@ -154,6 +154,23 @@ class GitNames(unittest.TestCase):
                     self.assertIn(" plain.md:3  ", r.stdout)
                     self.assertIn("重大 1 /", r.stdout)
 
+    def test_a_form_feed_or_cr_inside_an_added_line_does_not_hide_the_rest_of_the_line(self):
+        # 足した行の中の改ページ（FF）や CR で行を分けると、その後ろが別の行になり、行の番号がずれ、
+        # 後ろにある重大の形が元の行の物として出ない。行は LF だけで分ける
+        with tempfile.TemporaryDirectory() as t:
+            git = lambda *a: subprocess.run(["git", "-C", t, *a], capture_output=True, text=True, check=True)
+            git("init", "-q", "-b", "main")
+            Path(t, "plain.md").write_text("正しい文です。\n", encoding="utf-8")
+            git("add", "-A")
+            git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "a")
+            for sep in ("\x0c", "\r", "\x1c", "\u2028"):
+                with self.subTest(sep=repr(sep)):
+                    Path(t, "plain.md").write_bytes(("正しい文です。\n前の文です。" + sep + "这は中国語の字が混ざった文です。\n").encode("utf-8"))
+                    r = subprocess.run([sys.executable, "-I", str(PROOF), "--diff", "--no-textlint", "--no-ai"], cwd=t, capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertIn(" plain.md:2  ", r.stdout)
+                    self.assertIn("重大 1 /", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
