@@ -13,7 +13,9 @@
   中身    test_ で始まる関数に、確かめる文（assert、self.assert〜、raises、確かめる名前の関数の呼び出し）が無い
   HOME    試験が動かすスクリプトが HOME（~/.config、~/.claude）を読むのに、試験が置き場を差し替えていない。
           スクリプトが環境変数で置き場を替えられるなら、その変数を、条件なしで渡しているかを見る。
-          本物の置き場の中身で、結果が変わる（名前の一覧のある環境でだけ落ちる試験があった）
+          本物の置き場の中身で、結果が変わる（名前の一覧のある環境でだけ落ちる試験があった）。
+          試験が直に起こすシェルのスクリプト（subprocess の並びの中の .sh）も見る。本物の置き場に書く試験は、
+          本物の記録を汚す（起動役を動かす試験が、差し戻しの記録に、試験の行を足し続けた）
   時刻    試験に日付の定数があり、動かすスクリプトが今の時刻を読むのに、試験が時刻を渡していない。
           日がたつと落ちる（日付を決め打ちした試験が、その日を過ぎて落ちた）
   飛ばし  飛ばしている試験（skip）の数。飛ばした試験は、落ちても見えない（情報）
@@ -40,15 +42,17 @@ import sys
 from pathlib import Path
 
 ASSERT_NAMES = ("assert", "fail", "check", "expect", "verify", "ensure", "raises")
-HOME_READ = re.compile(r"Path\.home\(\)|expanduser\(|environ(?:\.get)?\(?\[?[\"']HOME[\"']|[\"']~/")
+HOME_READ = re.compile(r"Path\.home\(\)|expanduser\(|environ(?:\.get)?\(?\[?[\"']HOME[\"']|[\"']~/|\$HOME\b|\$\{HOME\b")
 HOME_SET = re.compile(r"[\"']HOME[\"']|HOME=")
-ENV_NAME = re.compile(r"environ(?:\.get)?\s*[\[(]\s*[\"']([A-Z][A-Z0-9_]+)[\"']")
+ENV_NAME = re.compile(r"(?:environ(?:\.get)?\s*[\[(]\s*[\"']|\$\{)([A-Z][A-Z0-9_]+)(?:[\"']|:-)")
 IMPORT = re.compile(r"^\s*(?:import|from)\s+([A-Za-z_][\w]*)", re.M)
 IGNORE = re.compile(r"test-doubt: ?ignore ?([^\s（(]+)")
 NOW_READ = re.compile(r"datetime\.now\(|date\.today\(|time\.time\(|utcnow\(")
 NOW_GIVEN = re.compile(r"now\s*=|now\(|today|NOW|freeze|utime|timedelta|--date|--now|ts\s*=")
 DATE = re.compile(r"(?<!\d)20\d\d-\d\d-\d\d(?!\d)")
 SCRIPT = re.compile(r"[\"']([\w./-]*?([\w-]+\.py))[\"']")
+# 試験が直に起こすシェルのスクリプト（subprocess の並びの中の .sh）。名前が文字列で出るだけの物は、動かしていないので見ない
+LAUNCH_SH = re.compile(r"(?:run|Popen|check_output|check_call|call)\(\s*\[[^\]\n]*?[\"']([\w./-]*?([\w-]+\.sh))[\"']")
 SKIP = re.compile(r"skipTest\(|unittest\.skip|pytest\.mark\.skip|@skip")
 PURPOSE = re.compile(r"確かめ|を見る")
 
@@ -108,7 +112,7 @@ def scripts_under_test(root: Path, rel: str, text: str) -> list:
     """試験の文に名前の出るスクリプトのうち、近くにある物（同じ場所、../hooks、../scripts、リポジトリの根から）。"""
     here = (root / rel).parent
     found = []
-    for full, name in SCRIPT.findall(text):
+    for full, name in SCRIPT.findall(text) + LAUNCH_SH.findall(text):
         if name == Path(rel).name or name.startswith("test_"):
             continue
         for cand in (here / full, here / name, here.parent / "hooks" / name, here.parent / "scripts" / name, root / full):

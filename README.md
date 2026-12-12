@@ -159,7 +159,7 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 | [`prompt-from-context`](.claude/skills/prompt-from-context/) | 短い一言を、前の文脈から全文のプロンプトにしてから動く。聞き返さない |
 | [`user-emotion`](.claude/skills/user-emotion/) | ユーザーの一言から感情（いらだち、怒り、急かし、失望、承認）を読み、謝らず・聞き返さず・1〜2 行で動くなど動き方を変える。同じ指示の 2 回目を数える。フックが毎ターン読む |
 | [`finish-first`](.claude/skills/finish-first/) | 成果物を 1 つずつ完成させる。完成条件を先に書き、戻せる判断はデフォルトで進める |
-| [`lessons`](.claude/skills/lessons/) | 失敗の記録。場面・起きたこと・判定の誤り・次から の 4 行で残し、開始時にフックが差し込む |
+| [`lessons`](.claude/skills/lessons/) | 失敗の記録。場面・起きたこと・判定の誤り・次から の 4 行で残し、開始時と、同じ場面に来たときに、フックが差し込む |
 | [`token-efficiency`](.claude/skills/token-efficiency/) | トークンと文脈を節約する。フックの差し込み量を測る |
 | [`background-first`](.claude/skills/background-first/) | ユーザーが優先。長い処理は裏で動かし、ターンを短く終える。フックが前面の長いコマンドを止める |
 | [`common-sense`](.claude/skills/common-sense/) | 当たり前のことをやる、おかしいことをおかしいと思う、疑問は調べる、自分の知識は古いと認識する。フックが今日の日付を出し、調べていない推測とマージのあとの止まりを差し戻し、同じ失敗と記憶で書いた依存を知らせる |
