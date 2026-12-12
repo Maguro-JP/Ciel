@@ -1165,15 +1165,15 @@
 
 ## B-095 skill-sync の試験（test_sync.py）が、フックの起動役（run.sh）を本物の置き場のまま動かし、差し戻しの記録（rejects.jsonl）に、試験の行（stop.py）を足し続ける（差し戻しの数が、実際より多く数えられる）
 - 重さ: 重い
-- 状態: 確認待ち
+- 状態: 修正済み
 - 見つけた日: 2026-12-12 13:09
 - 知った所: 差し戻しの記録を数えたとき（登録に無いフックの名前が、いちばん多かった）
 - Issue: #148
 - 症状: skill-sync の試験（test_sync.py）が、フックの起動役（run.sh）を本物の置き場のまま動かし、差し戻しの記録（rejects.jsonl）に、試験の行（stop.py）を足し続ける（差し戻しの数が、実際より多く数えられる）
 - 再現の手順: python3 -I .claude/skills/skill-sync/scripts/test_sync.py を動かす前と後で、~/.claude/state/gates/rejects.jsonl の stop.py の行が 1 行増える
-- 直したコミット:
+- 直したコミット: 37249bf
 - 修正版:
-- 直した日:
+- 直した日: 2026-12-13 03:53
 - 根拠: test_sync.py の run_from が、差し戻しの記録の置き場（CLAUDE_GATES_STATE）を試験の場所に向けるようにした。直したあとに test_sync.py を動かして、本物の記録の stop.py の行は 41 行のまま（20 tests OK）。tests_doubt.py は、直す前の test_sync.py を注意 1 件で拾い、直したあとは注意 0
 
 ## B-096 読み直しのフック（reread_check.py）が、ログへの追記（>> /tmp/….log）を編集に数える。文書を読み直したあとに、裏の検査を >> ログ で始めて終えるターンを、文書を読んでいないと差し戻す
@@ -1188,3 +1188,52 @@
 - 修正版:
 - 直した日:
 - 根拠: 直す先のフック（reread_check.py）の編集を、ツールの権限（auto モードの分類器）が止める。ユーザーの手が要る。避け方: 裏で動かすコマンドに >> を書かず、{ コマンド; echo exit; } > ログ 2>&1 の形にする
+
+## B-097 Stop フック（done_check.py）が、❓ の行をターン全体で数えるので、1 回差し戻した 2 行を、通知で起こされて終えるたびにもう一度差し戻す
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-13 03:51
+- 知った所: Issue #151
+- Issue: #151
+- 症状: Stop フック（done_check.py）が、❓ の行をターン全体で数えるので、1 回差し戻した 2 行を、通知で起こされて終えるたびにもう一度差し戻す
+- 再現の手順: 1 つのターンに ❓ の行を 2 回書いたあと、人の発言が無いまま、通知で起こされたターンを終えると、毎回「❓ が 2 行ある」で差し戻される
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 根拠: 直す先のフック（done_check.py）の編集は、試していない。同じ種類のフック（pr_gate.py、reread_check.py）の編集を、ツールの権限（auto モードの分類器）が止めた。ユーザーの手が要る。避け方: ❓ は 1 つのターンに 1 行にし、ほかの質問はファイルで渡す
+
+## B-098 work-together の止めるフック（together_gate.py）が、自分のコマンドが名前を変えたファイル（git mv）と、更新時刻を古いまま置いたファイル（cp -p、展開）を、相手の物と見て、git add -A とコミットを止める
+- 重さ: 重い
+- 状態: 確認待ち
+- 見つけた日: 2026-12-13 03:51
+- 知った所: 配る前の読み直し
+- Issue: #153
+- 症状: 持ち主を、ファイルの更新時刻が自分のコマンドの時間に入るかだけで見ていた。名前の変更は更新時刻を変えず、写しと展開は元の更新時刻を持ち込む
+- 再現の手順: 更新時刻の古いファイルを git mv したあとに git add -A を呼ぶ（test_together_gate.py の test_files_my_command_renamed_or_placed_with_an_old_timestamp_are_mine）
+- 直したコミット: c80e9b8
+- 修正版:
+- 直した日:
+
+## B-099 work-together の止めるフック（together_gate.py）が、止めたコマンドの時間を、自分が作業していた時間に数え、そのあいだにほかの人が変えたファイルを、自分の物と見る
+- 重さ: 軽い
+- 状態: 確認待ち
+- 見つけた日: 2026-12-13 03:51
+- 知った所: 配る前の読み直し
+- Issue: #154
+- 症状: work-together の止めるフック（together_gate.py）が、止めたコマンドの時間を、自分が作業していた時間に数え、そのあいだにほかの人が変えたファイルを、自分の物と見る
+- 再現の手順: 相手の変更がある作業の木で git add -A を止められたあと、別のファイルを外から変えて、もう一度 git add -A を呼ぶ（test_together_gate.py の test_a_stopped_command_is_not_time_i_was_working）
+- 直したコミット: c80e9b8
+- 修正版:
+- 直した日:
+
+## B-100 work-together の together.py who が、リモートの HEAD の印（refs/remotes/origin/HEAD）を、ブランチ「origin」として、動いたブランチの一覧に出す
+- 重さ: 軽い
+- 状態: 確認待ち
+- 見つけた日: 2026-12-13 03:52
+- 知った所: 配布の前に together.py who --fetch を動かした出力
+- Issue: #155
+- 症状: work-together の together.py who が、リモートの HEAD の印（refs/remotes/origin/HEAD）を、ブランチ「origin」として、動いたブランチの一覧に出す
+- 再現の手順: git clone した置き場で together.py who --fetch を動かす（test_together.py の test_who_shows_claims_and_branches_that_moved）
+- 直したコミット: c80e9b8
+- 修正版:
+- 直した日:
