@@ -15,7 +15,6 @@
   PostToolUse / PostToolUseFailure  書いたファイルと、時間の窓と、作ったブランチと作業の木を控える
   UserPromptSubmit / SessionStart   ほかの AI の、生きている宣言を 1 行で出す（前に出した物と同じなら出さない）
 ユーザーが、その操作をはっきり指示しているとき（直前の人の発言に、その操作の語がある）は、止めずに通す。
-巻き込む操作は、ユーザーの語では通さない（自分のファイルを名指しすれば済む）。
 フックの不具合では、作業を止めない（終了コード 0）。フックの中でネットワークを使わない。
 
 環境変数: WORK_TOGETHER_OFF=1 で止める。WORK_TOGETHER_STATE=dir は控えの置き場（既定は ~/.claude/state/work-together）。
@@ -36,6 +35,7 @@ WRITERS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 MAX_CHARS = 300
 # その操作を、ユーザーがはっきり指示したと見る語（操作の種類ごと）
 USER_OK = {
+    "巻き込む": re.compile(r"(?:全部|すべて|丸ごと|まるごと)[^。\n]{0,12}(?:コミット|add|ステージ)|add\s+(?:-A|--all|\.)|commit\s+-a", re.I),
     "上書き": re.compile(r"force|フォース|強制|上書き", re.I),
     "捨てる": re.compile(r"捨て|破棄|リセット|reset|stash|clean|元に戻", re.I),
     "消す": re.compile(r"消して|消せ|削除|delete|remove|作り直", re.I),
@@ -173,6 +173,8 @@ def main() -> int:
             inp = ev.get("tool_input") if isinstance(ev.get("tool_input"), dict) else {}
             me.close_window(bool(inp.get("run_in_background")))
             wtlib.note_created(str(inp.get("command") or ""), cwd, me)
+            if name == "PostToolUse":
+                me.add_mine(wtlib.declared_mine(str(inp.get("command") or ""), cwd))  # together.py mine <パス>
         me.save()
         return 0
     if name in ("UserPromptSubmit", "SessionStart") and top:

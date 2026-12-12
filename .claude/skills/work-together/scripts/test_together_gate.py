@@ -25,8 +25,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 HOOK = HERE.parent / "hooks" / "together_gate.py"
-sys.path.insert(0, str(HERE))
-import wtlib  # noqa: E402
 
 
 def g(repo, *args):
@@ -109,6 +107,8 @@ class Gate(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertIn("other.txt", err)
                 self.assertIn("巻き込まない", err)
+        self.assertEqual(self.bash("git add -A", transcript=self.said("変更は全部コミットして"), run=False)[0], 0)  # ユーザーが指示した
+        self.assertEqual(self.bash("git add -A", transcript=self.said("全部のリポジトリに配って"), run=False)[0], 2)  # 別の話の「全部」では通さない
         self.assertEqual(self.bash("git add mine.txt")[0], 0)  # 自分のファイルの名指しは通す
         self.assertEqual(self.bash("echo made > made.txt")[0], 0)
         self.assertEqual(self.bash("git add made.txt && git commit -q -m mine")[0], 0)  # Bash の時間の窓に変わったファイルは自分の物
@@ -117,8 +117,9 @@ class Gate(unittest.TestCase):
         code, err = self.bash("git add -A")
         self.assertEqual(code, 2)
         self.assertIn("b.txt", err)  # B が書いたファイルは、A から見ると相手の物
-        wtlib.Actor(str(self.a), "A").add_mine([str(self.a / "other.txt"), str(self.a / "b.txt")])  # 中身を読んで、自分の物と宣言した
+        self.assertEqual(self.bash(f"{sys.executable} {HERE / 'together.py'} mine other.txt b.txt")[0], 0)  # 中身を読んで、自分の物と宣言した
         self.assertEqual(self.bash("git add -A")[0], 0)
+        self.assertEqual(self.bash("git add -A", actor="B")[0], 2)  # A の宣言は、B には効かない
 
     def test_discarding_stops_only_when_someone_elses_change_would_go(self):
         self.theirs(self.a / "other.txt", "changed by someone\n")

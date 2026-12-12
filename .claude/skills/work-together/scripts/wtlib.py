@@ -459,6 +459,39 @@ def note_created(command: str, cwd: str, actor: Actor) -> None:
             actor.st["branches"] = sorted(set(actor.st.get("branches") or []) | set(made))
 
 
+def declared_mine(command: str, cwd: str) -> list:
+    """コマンドの中の「together.py mine <パス> …」のパス（絶対パス）。フックが、自分の物として控える。"""
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:
+        return []
+
+    def is_op(t: str) -> bool:
+        return t in OPS or (bool(t) and set(t) <= set("&|;()<>"))
+
+    out, here, i = [], cwd, 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t == "cd" and i + 1 < len(tokens) and (i == 0 or is_op(tokens[i - 1])):
+            here = tokens[i + 1] if os.path.isabs(tokens[i + 1]) else os.path.join(here, tokens[i + 1])
+        if os.path.basename(t) == "together.py":
+            j = i + 1
+            while j + 1 < len(tokens) and tokens[j].startswith("--") and not is_op(tokens[j + 1]):
+                j += 2  # --root DIR などの、前に置く指定
+            if j < len(tokens) and tokens[j] == "mine":
+                j += 1
+                while j < len(tokens) and not is_op(tokens[j]):
+                    if not tokens[j].startswith("-"):
+                        out.append(tokens[j] if os.path.isabs(tokens[j]) else os.path.join(here, tokens[j]))
+                    j += 1
+            i = j
+            continue
+        i += 1
+    return out
+
+
 # ---- 人の発言 --------------------------------------------------------------
 NOT_HUMAN = re.compile(r"^\s*(?:Stop hook feedback|\[SYSTEM NOTIFICATION|<task-notification>|\[escaped: system-reminder>|<system-reminder>|<wake reason=|\[Request interrupted)")
 
@@ -507,10 +540,16 @@ def store():
         return None
 
 
+def norm(path: str) -> str:
+    """先頭の ./ だけを外す（.claude の先頭の点は、名前の一部なので残す）。"""
+    return re.sub(r"^(?:\./)+", "", path.strip())
+
+
 def stem_of(pattern: str) -> str:
     """パスの模様の、記号（* ? [）より前の部分。重なりを、前の部分どうしで見る。"""
+    pattern = norm(pattern)
     m = re.search(r"[*?\[]", pattern)
-    return (pattern[:m.start()] if m else pattern).strip().lstrip("./")
+    return pattern[:m.start()] if m else pattern
 
 
 def overlap(a: list, b: list) -> bool:
@@ -523,10 +562,10 @@ def overlap(a: list, b: list) -> bool:
 
 
 def covers(patterns: list, rel: str) -> bool:
-    rel = rel.lstrip("./")
+    rel = norm(rel)
     for p in patterns:
         s = stem_of(p).rstrip("/")
-        if fnmatch.fnmatch(rel, p.lstrip("./")) or (s and (rel == s or rel.startswith(s + "/"))):
+        if fnmatch.fnmatch(rel, norm(p)) or (s and (rel == s or rel.startswith(s + "/"))):
             return True
     return False
 
