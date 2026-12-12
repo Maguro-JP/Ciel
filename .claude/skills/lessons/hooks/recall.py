@@ -6,7 +6,8 @@
 記録を残しても、同じ場面で読まなければ、同じ間違いを繰り返す（同じフックに、同じ日に何回も差し戻された）。
 
 イベントごとの動き:
-  UserPromptSubmit  (1) この WINDOW に 2 回以上差し戻したフックを、回数と、そのフックが守らせる事（スクリプトの先頭の 1 行）で出す。
+  UserPromptSubmit  (1) この WINDOW に 2 回以上差し戻したフックを、回数と、差し戻した理由（記録の why。フックの文の始まり）で出す。
+                        理由の無い古い行だけなら、そのフックが守らせる事（スクリプトの先頭の 1 行）で出す。
                         3 本まで。新しい差し戻しがあったときと、前に出してから REPEAT たったときだけ出す（毎回は出さない）
                     (2) ユーザーの一言に、1 つの教訓の「場面」の語が 2 つ以上あれば、その教訓の「次から」を 1 件出す
   PreToolUse        これからの呼び出し（コマンド、書くファイル、立てるエージェント）の場面に当たる教訓の「次から」を 1 件出す
@@ -27,6 +28,7 @@
 """
 
 import ast
+import collections
 import hashlib
 import json
 import os
@@ -186,7 +188,7 @@ def lesson_for_prompt(ev: dict, st: dict) -> str:
 
 # ---- 差し戻しの記録 --------------------------------------------------------
 def rejects() -> dict:
-    """{フックのファイル名: [差し戻した時刻]}。この WINDOW の分だけ。"""
+    """{フックのファイル名: [(差し戻した時刻, 理由)]}。この WINDOW の分だけ。理由（why）の無い行は、空の文字。"""
     out = {}
     now = time.time()
     try:
@@ -200,8 +202,14 @@ def rejects() -> dict:
         except (ValueError, TypeError, AttributeError):
             continue
         if now - t <= WINDOW and isinstance(d.get("hook"), str):
-            out.setdefault(d["hook"], []).append(t)
+            out.setdefault(d["hook"], []).append((t, d["why"].strip() if isinstance(d.get("why"), str) else ""))
     return out
+
+
+def reasons(rows: list) -> str:
+    """差し戻した理由を、多い順に 2 つ。「経過の行がある 2 回、予定の行がある 1 回」。理由の無い行だけなら空。"""
+    c = collections.Counter(why[:24] for _, why in rows if why)
+    return "、".join(f"{why} {k} 回" for why, k in c.most_common(2))
 
 
 def hook_file(hook: str):
@@ -235,18 +243,21 @@ def purpose(f: Path) -> str:
 
 def reject_line(st: dict, periodic: bool) -> str:
     """繰り返している差し戻しの 1 行。新しい差し戻しがあったときと、（periodic なら）前に出してから REPEAT たったときだけ。"""
-    rows = [(h, ts, hook_file(h)) for h, ts in rejects().items() if len(ts) >= 2]
+    rows = [(h, got, hook_file(h)) for h, got in rejects().items() if len(got) >= 2]
     rows = sorted((r for r in rows if r[2] is not None), key=lambda r: (-len(r[1]), r[0]))[:3]
     if not rows:
         return ""
     now = time.time()
-    newest = max(max(ts) for _, ts, _ in rows)
+    newest = max(t for _, got, _ in rows for t, _ in got)
     rej = st.get("rej") if isinstance(st.get("rej"), dict) else {}
     fresh = newest > float(rej.get("seen") or 0)
     if not fresh and not (periodic and now - float(rej.get("at") or 0) >= REPEAT):
         return ""
     st["rej"] = {"seen": newest, "at": now}
-    parts = [f"{Path(h).name} {len(ts)} 回" + (f"（{purpose(f)}）" if purpose(f) else "") for h, ts, f in rows]
+    parts = []
+    for h, got, f in rows:
+        said = reasons(got) or purpose(f)
+        parts.append(f"{Path(h).name} {len(got)} 回" + (f"（{said}）" if said else ""))
     return f"同じ差し戻しを繰り返している（この {WINDOW // 3600} 時間）: " + "、".join(parts) + "。返答を終える前に、1 つずつ確かめる"
 
 

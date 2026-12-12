@@ -6,7 +6,8 @@
     同じ文脈で 2 回出さない。1 つの語が連れてくる教訓は 1 件まで（よく当たる語で、数を使い切らない）。
     場面に当たらない呼び出しには黙る。始まりと圧縮のあとは、もう一度出す。エージェントは別に数える
   - ユーザーの一言からは、「場面」の語が 2 つ以上当たった教訓だけを出す。英数字の語は、語の途中には当たらない
-  - 2 回以上差し戻したフックだけを、回数と、守らせる事で出す。1 回だけの物、古い物、リポジトリに無いフックは出さない。
+  - 2 回以上差し戻したフックだけを、回数と、差し戻した理由（理由の無い記録なら、守らせる事）で出す。
+    1 回だけの物、古い物、リポジトリに無いフックは出さない。
     新しい差し戻しが無ければ、繰り返して出さない。前に出してから時間がたてば、一言のときだけもう一度出す
   - 文書を書いた呼び出しのあとに、読み直しを知らせる（読み直しのフックに差し戻されているときだけ。1 つのファイルにつき 1 回）
   - 壊れた入力と、知らないイベントには黙る。いつも終了コード 0
@@ -71,7 +72,8 @@ class Recall(unittest.TestCase):
     def rejected(self, rows):
         d = self.root / "gates"
         d.mkdir(exist_ok=True)
-        (d / "rejects.jsonl").write_text("".join(json.dumps({"t": int(time.time() - ago), "hook": hook}) + "\n" for hook, ago in rows), encoding="utf-8")
+        lines = [dict({"t": int(time.time() - r[1]), "hook": r[0]}, **({"why": r[2]} if len(r) > 2 else {})) for r in rows]
+        (d / "rejects.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines), encoding="utf-8")
 
     def shown_at(self, session, seconds_ago):
         """前に出した時刻を、昔にずらす（時間がたったあとの動きを見るため）。"""
@@ -126,6 +128,9 @@ class Recall(unittest.TestCase):
         self.assertIn("reread_check.py 3 回", self.run_hook(prompt)[1])  # 一言のときは、時間がたてばもう一度出す
         self.rejected(rows + [("reread_check.py", 0)])
         self.assertIn("reread_check.py 4 回", self.run_hook(after)[1])  # 新しい差し戻しのあとは、最初の呼び出しで出す
+        # 記録に理由があれば、守らせる事の代わりに、理由を多い順に出す（何を間違えたかが分かる）
+        self.rejected([("reread_check.py", 50, "経過の行がある"), ("reread_check.py", 40, "経過の行がある"), ("reread_check.py", 30, "予定の行がある"), ("reread_check.py", 20)])
+        self.assertIn("reread_check.py 4 回（経過の行がある 2 回、予定の行がある 1 回）", self.run_hook(dict(prompt, session_id="w"))[1])
 
     def test_writing_a_document_recalls_the_reread_only_after_a_rejection(self):
         wrote = {"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "Write", "tool_input": {"file_path": "docs/a.md"}}
