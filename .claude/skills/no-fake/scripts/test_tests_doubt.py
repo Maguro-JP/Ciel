@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_doubt.py（試験を疑うための検査）のテスト。
+"""tests_doubt.py（試験を疑うための検査）のテスト。
 
 確かめること:
   - 確かめる文の無い試験を拾い、確かめる文のある補助の関数を呼ぶ試験は拾わない
@@ -19,7 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import test_doubt as td  # noqa: E402
+import tests_doubt as td  # noqa: E402
 
 DOC = '"""確かめること: 例"""\n'
 
