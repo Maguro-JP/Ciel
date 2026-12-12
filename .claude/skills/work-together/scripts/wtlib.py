@@ -8,7 +8,7 @@
 
 自分の変更の見分け方:
   - Write / Edit / MultiEdit / NotebookEdit で書いたファイル（フックが控える）
-  - Bash のコマンドが動いていた時間の窓（PreToolUse から PostToolUse まで）に変わったファイル（ファイルの更新時刻で見る）
+  - Bash のコマンドが動いていた時間の窓（PreToolUse から PostToolUse まで）に変わったファイル（ファイルの更新時刻と、状態の変更時刻で見る）
   - together.py mine <パス> で、自分の物と宣言したファイル
   それ以外の、変更のあるファイルは「自分が変えていない変更」。消えたファイルは、時刻が無いので判定しない。
   同じ作業の木のほかのアクターが書いたと控えてあるファイルは、時間の窓に入っていても、相手の物（控えを、時刻より先に見る）。
@@ -144,6 +144,15 @@ class Actor:
         """その時刻が、自分のコマンドが動いていた時間か。今から動くコマンドの分は、まだ何も書いていないので数えない。"""
         return any(a - SLACK <= mtime <= b + SLACK for a, b in (self.st.get("wins") or []))
 
+    def in_exact_window(self, t: float) -> bool:
+        """その時刻が、ちょうど自分のコマンドが動いていた時間の中か（前後の余裕を取らない）。
+        道具が書き換えられない時刻（ctime）を見るときに使う。余裕を取ると、コマンドの直前に相手が変えた物まで、自分の物になる。"""
+        return any(a <= t <= b for a, b in (self.st.get("wins") or []))
+
+    def drop_window(self) -> None:
+        """開いた時間の窓を、数えずに捨てる（フックが止めたコマンドは、動いていない）。"""
+        self.st["open"] = 0
+
     def others_mine(self) -> set:
         """同じ作業の木のほかのアクターが、自分の物として控えているファイル。"""
         out = set()
@@ -215,9 +224,11 @@ def is_mine(actor: Actor, mine: set, path: str, theirs: set = frozenset()) -> bo
     if real in theirs:
         return False
     try:
-        return actor.in_window(os.lstat(path).st_mtime)
+        st = os.lstat(path)
     except OSError:
         return True  # 見ている間に消えた物は、判定しない
+    # 名前の変更と、更新時刻を古いまま置く操作（cp -p、展開）は、更新時刻には出ず、状態の変更時刻（ctime）に出る
+    return actor.in_window(st.st_mtime) or actor.in_exact_window(st.st_ctime)
 
 
 def foreign(actor: Actor, tracked_only: bool = False, untracked_only: bool = False, under=None) -> list:

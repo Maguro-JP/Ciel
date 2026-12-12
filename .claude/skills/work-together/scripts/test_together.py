@@ -95,12 +95,14 @@ class Claims(unittest.TestCase):
         self.assertEqual(self.run_t(self.a, "A", "claim", "教訓のフックを直す", "--paths", LESSONS)[0], 0)
         (self.b / "n.txt").write_text("n\n", encoding="utf-8")
         lib.g(self.b, "add", "n.txt"), lib.g(self.b, "commit", "-q", "-m", "n"), lib.g(self.b, "push", "-q", "origin", "HEAD:main")
+        lib.g(self.a, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")  # git clone が作る、デフォルトのブランチを指す印
         code, out, err = self.run_t(self.a, "A", "who", "--fetch")
         self.assertEqual(code, 0, err)
         self.assertIn("自分  ", out)
         self.assertIn("教訓のフックを直す", out)
         self.assertIn(f"（{LESSONS}。", out)  # パスの先頭の点（.claude）を削らない
         self.assertRegex(out, r"origin/main（\d+ 件")
+        self.assertNotRegex(out, r"origin（\d+ 件")  # リモートの HEAD の印（refs/remotes/origin/HEAD）を、ブランチとして数えない
 
     def test_hook_tells_once_about_a_file_another_ai_claimed(self):
         self.assertEqual(self.run_t(self.a, "A", "claim", "教訓のフックを直す", "--paths", LESSONS)[0], 0)

@@ -121,6 +121,31 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.bash("git add -A")[0], 0)
         self.assertEqual(self.bash("git add -A", actor="B")[0], 2)  # A の宣言は、B には効かない
 
+    def test_files_my_command_renamed_or_placed_with_an_old_timestamp_are_mine(self):
+        """名前の変更と、更新時刻を古いまま置く操作（cp -p、展開）は、更新時刻が自分のコマンドの時間の外になる。自分のコマンドがした物は、自分の物として通す。"""
+        old = time.time() - 7200
+        os.utime(self.a / "base.txt", (old, old))
+        self.assertEqual(self.bash("git mv base.txt moved.txt")[0], 0)
+        place = "import os, time; open('placed.txt', 'w').write('x'); os.utime('placed.txt', (time.time() - 7200,) * 2)"
+        self.assertEqual(self.bash(f'{sys.executable} -c "{place}"')[0], 0)
+        self.assertEqual(self.bash("git add -A", run=False), (0, ""))
+        self.assertEqual(self.bash("git commit -q -am x", run=False), (0, ""))
+        self.theirs(self.a / "other.txt", "changed by someone\n")  # コマンドの時間の外で、同じ形（古い更新時刻）に変わった物は、相手の物のまま
+        code, err = self.bash("git add -A")
+        self.assertEqual(code, 2)
+        self.assertIn("other.txt", err)
+        self.assertNotIn("moved.txt", err)
+        self.assertNotIn("placed.txt", err)
+
+    def test_a_stopped_command_is_not_time_i_was_working(self):
+        """フックが止めたコマンドは、動いていない。止めたあとに、ほかの人が変えたファイルを、自分のコマンドの時間の物にしない。"""
+        self.theirs(self.a / "other.txt", "changed by someone\n")
+        self.assertEqual(self.bash("git add -A")[0], 2)
+        (self.a / "late.txt").write_text("by someone, after the stop\n", encoding="utf-8")
+        code, err = self.bash("git add -A")
+        self.assertEqual(code, 2)
+        self.assertIn("late.txt", err)
+
     def test_discarding_stops_only_when_someone_elses_change_would_go(self):
         self.theirs(self.a / "other.txt", "changed by someone\n")
         self.theirs(self.a / "junk" / "new.txt")

@@ -80,6 +80,8 @@ def before_bash(ev: dict, cwd: str) -> int:
                 said = wtlib.last_human(str(ev.get("transcript_path") or ""))
             if ok.search(said):
                 continue  # ユーザーが、その操作をはっきり指示している
+        me.drop_window()  # 止めたコマンドは動かないので、その時間を、自分が作業していた時間に数えない
+        me.save()
         print(f"{why}（work-together）", file=sys.stderr)
         return 2
     return 0

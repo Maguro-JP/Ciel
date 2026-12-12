@@ -168,12 +168,13 @@ def cmd_who(a, st, root, me) -> int:
     others = actor.others()
     print(f"同じ作業の木で、この {wtlib.ACTIVE // 60} 分に動いたほかのアクター: {len(others)} 個")
     since = int(time.time() - a.hours * 3600)
-    rc, out = wtlib.git(top, "for-each-ref", "--sort=-committerdate", "--format=%(refname:short) %(committerdate:unix)", "refs/remotes", timeout=20)
+    rc, out = wtlib.git(top, "for-each-ref", "--sort=-committerdate", "--format=%(refname) %(committerdate:unix)", "refs/remotes", timeout=20)
     moved = []
     for row in out.splitlines() if rc == 0 else []:
         ref, _, t = row.rpartition(" ")
         if not t.isdigit() or int(t) < since or ref.endswith("/HEAD") or "handoff-talk" in ref:
-            continue
+            continue  # refs/remotes/origin/HEAD は、ブランチではなく、デフォルトのブランチを指す印（短い名前にすると origin になり、見分けられない）
+        ref = ref[len("refs/remotes/"):] if ref.startswith("refs/remotes/") else ref
         n = wtlib.git(top, "rev-list", "--count", f"--since={since}", ref, timeout=20)[1].strip()
         moved.append(f"{ref}（{n or '?'} 件、最後は {st.jst(int(t), '%H:%M')}）")
     print(f"この {a.hours:g} 時間に動いたブランチ（前に取った時点。--fetch で取り直す）: " + ("、".join(moved[:8]) if moved else "無い"))
