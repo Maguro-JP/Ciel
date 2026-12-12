@@ -17,6 +17,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 履歴と突き合わせる試験（書き直した決まりと教訓の、古い文の一覧）は、浅い clone では飛ばされる。全部の履歴を取る
+          fetch-depth: 0
       - name: Validate skills
         run: ./scripts/validate.sh
       - name: Test skill installation paths
