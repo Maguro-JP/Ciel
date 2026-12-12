@@ -37,7 +37,7 @@ class Doubt(unittest.TestCase):
         self.tmp.cleanup()
 
     def git(self, *args):
-        subprocess.run(["git", "-C", str(self.root), "-c", "user.email=t@example.com", "-c", "user.name=t", *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.email=t@users.noreply.github.com", "-c", "user.name=t", *args], check=True, capture_output=True)
 
     def put(self, rel, text):
         f = self.root / rel
