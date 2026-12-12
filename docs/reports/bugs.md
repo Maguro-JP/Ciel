@@ -1136,3 +1136,29 @@
 - 修正版:
 - 直した日:
 - 根拠: 差し戻した文の控えを足し、test_terms.py の 21 件が通った（1 回差し戻した文を、あとの Stop で差し戻さないテストを含む）
+
+## B-093 user-emotion の試験（test_emotion.py）が、本物の ~/.claude/state の置き場を読み書きする（状態の置き場を、条件つきでしか渡していない）
+- 重さ: 軽い
+- 状態: 確認待ち
+- 見つけた日: 2026-12-12 11:04
+- 知った所: 試験を疑う検査（tests_doubt.py）
+- Issue: #145
+- 症状: user-emotion の試験（test_emotion.py）が、本物の ~/.claude/state の置き場を読み書きする（状態の置き場を、条件つきでしか渡していない）
+- 再現の手順: 状態の置き場を渡さない試験を動かすと、~/.claude/state/user-emotion に記録が書かれる
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 根拠: いつも空の置き場を渡すように直した（PR #144）。test_emotion.py の 6 件が通り、tests_doubt.py で当たらなくなった
+
+## B-094 GitHub Actions の validate が浅い clone で動き、履歴と突き合わせる試験 2 本（test_rules_sync.py、test_sync.py）が飛ばされる（手元でだけ落ちる）
+- 重さ: 軽い
+- 状態: 確認待ち
+- 見つけた日: 2026-12-12 11:04
+- 知った所: PR の precheck と GitHub Actions の結果の食い違い
+- Issue: #146
+- 症状: GitHub Actions の validate が浅い clone で動き、履歴と突き合わせる試験 2 本（test_rules_sync.py、test_sync.py）が飛ばされる（手元でだけ落ちる）
+- 再現の手順: 教訓の「次から」を書き直して古い文を足さずに PR を作ると、手元の test_sync.py は落ち、GitHub Actions は通る
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 根拠: validate.yml の checkout に fetch-depth: 0 を足した。結果は、この PR の GitHub Actions で見る
