@@ -68,6 +68,17 @@ class Doubt(unittest.TestCase):
         self.put("scripts/test_none.py", DOC + "HOOK = 'state.py'\ndef test_a():\n    assert HOOK\n")
         self.assertIn("渡していない", td.check_file(self.root, "scripts/test_none.py")[0][2])
 
+        # 試験が直に起こすシェルのスクリプトも見る。名前が文字列で出るだけの物（動かしていない）は拾わない
+        self.put("hooks/launch.sh", '#!/bin/sh\nd="${X_STATE:-$HOME/.x}"\necho x >> "$d/log"\n')
+        shell = "import os, subprocess\ndef test_a():\n    assert subprocess.run(['hooks/launch.sh', 'a'], env={env}).returncode == 0\n"
+        self.put("test_shell.py", DOC + shell.format(env="dict(os.environ)"))
+        self.assertEqual(self.kinds("test_shell.py"), ["HOME"])
+        self.assertIn("X_STATE", td.check_file(self.root, "test_shell.py")[0][2])
+        self.put("test_shell_ok.py", DOC + shell.format(env="dict(os.environ, X_STATE='/tmp/x')"))
+        self.assertEqual(self.kinds("test_shell_ok.py"), [])
+        self.put("test_shell_named.py", DOC + "NAME = 'hooks/launch.sh'\ndef test_a():\n    assert NAME\n")
+        self.assertEqual(self.kinds("test_shell_named.py"), [])
+
         clock = "HOOK = 'clock.py'\nDAY = '2026-12-05'\ndef test_a():\n    assert DAY\n"
         self.put("scripts/test_clock.py", DOC + clock)
         self.assertEqual(self.kinds("scripts/test_clock.py"), ["時刻"])

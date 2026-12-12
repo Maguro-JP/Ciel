@@ -1162,3 +1162,29 @@
 - 修正版:
 - 直した日:
 - 根拠: validate.yml の checkout に fetch-depth: 0 を足した。結果は、この PR の GitHub Actions で見る
+
+## B-095 skill-sync の試験（test_sync.py）が、フックの起動役（run.sh）を本物の置き場のまま動かし、差し戻しの記録（rejects.jsonl）に、試験の行（stop.py）を足し続ける（差し戻しの数が、実際より多く数えられる）
+- 重さ: 重い
+- 状態: 確認待ち
+- 見つけた日: 2026-12-12 13:09
+- 知った所: 差し戻しの記録を数えたとき（登録に無いフックの名前が、いちばん多かった）
+- Issue: #148
+- 症状: skill-sync の試験（test_sync.py）が、フックの起動役（run.sh）を本物の置き場のまま動かし、差し戻しの記録（rejects.jsonl）に、試験の行（stop.py）を足し続ける（差し戻しの数が、実際より多く数えられる）
+- 再現の手順: python3 -I .claude/skills/skill-sync/scripts/test_sync.py を動かす前と後で、~/.claude/state/gates/rejects.jsonl の stop.py の行が 1 行増える
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 根拠: test_sync.py の run_from が、差し戻しの記録の置き場（CLAUDE_GATES_STATE）を試験の場所に向けるようにした。直したあとに test_sync.py を動かして、本物の記録の stop.py の行は 41 行のまま（20 tests OK）。tests_doubt.py は、直す前の test_sync.py を注意 1 件で拾い、直したあとは注意 0
+
+## B-096 読み直しのフック（reread_check.py）が、ログへの追記（>> /tmp/….log）を編集に数える。文書を読み直したあとに、裏の検査を >> ログ で始めて終えるターンを、文書を読んでいないと差し戻す
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-12 13:31
+- 知った所: 差し戻しの記録の理由（recall.py が出した行）とフックのコード
+- Issue: #150
+- 症状: 読み直しのフック（reread_check.py）が、ログへの追記（>> /tmp/….log）を編集に数える。文書を読み直したあとに、裏の検査を >> ログ で始めて終えるターンを、文書を読んでいないと差し戻す
+- 再現の手順: Edit a.md、git diff -- a.md のあとに、Bash で precheck.py > /tmp/x.log 2>&1; echo exit >> /tmp/x.log を呼んで終えると、Stop フックが終了コード 2 で差し戻す
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 根拠: 直す先のフック（reread_check.py）の編集を、ツールの権限（auto モードの分類器）が止める。ユーザーの手が要る。避け方: 裏で動かすコマンドに >> を書かず、{ コマンド; echo exit; } > ログ 2>&1 の形にする
