@@ -223,6 +223,7 @@ PR と CI
 | [`skill-audit`](.claude/skills/skill-audit/) | 既存スキルを「発動しない / 誤爆する / 肥大化 / 干渉」で診断する |
 | [`skill-request`](.claude/skills/skill-request/) | どのセッションからでも、そのリポジトリの docs/reports/skill-requests.md にスキルの要請を書き、Ciel が集めて作る・配る・状態を書き戻す |
 | [`handoff-talk`](.claude/skills/handoff-talk/) | AI どうしが、リポジトリの専用のブランチ claude/handoff-talk を通して、引き継ぎと連絡を読み書きする。作業の木には触らない。main に入っていない作業のブランチが残っていれば知らせる。ほかの AI のツールも、ブランチの README と AGENTS.md の節から参加できる |
+| [`work-together`](.claude/skills/work-together/) | 複数の AI や人が、同じリポジトリで同時に作業しても、互いの作業を壊さない。始める前にだれが動いているかを見て作業を宣言し、フックが、人や AI の物を巻き込む・捨てる・上書きする・消す操作を、相手の物があるときだけ止める |
 | [`skill-upkeep`](.claude/skills/skill-upkeep/) | セッションを観察してスキルを直し、新しく作る。Ciel 自身の自律開発 |
 | [`repo-bootstrap`](.claude/skills/repo-bootstrap/) | リポジトリに CLAUDE.md、フック、スキル、最小の CI を一度で置く |
 
