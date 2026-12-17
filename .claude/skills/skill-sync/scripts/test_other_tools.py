@@ -70,6 +70,62 @@ class OtherTools(unittest.TestCase):
         self.assertIn("| alpha | PR を作る前に使う。 |", text)
         self.assertEqual(text.count(ot.END), 1)
 
+    def test_codex_entries_migrate_symlink_plain_git_stub_and_preserve_claude(self):
+        shared = self.root / ot.SHARED
+        shared.mkdir(parents=True)
+        os.symlink(ot.TARGET + "alpha", shared / "alpha")
+        (shared / "beta").write_bytes((ot.TARGET + "beta").encode())
+        originals = {n: (self.root / ot.SKILLS / n / "SKILL.md").read_bytes() for n in ("alpha", "beta")}
+        self.assertIn("Codex", ot.run(self.root, codex=True))
+        self.assertTrue((shared / "alpha").is_symlink())
+        ot.run(self.root, apply=True, codex=True)
+        for name, orig in originals.items():
+            entry = shared / name
+            self.assertFalse(entry.is_symlink())
+            self.assertIn(f"`.claude/skills/{name}/SKILL.md`", (entry / "SKILL.md").read_text(encoding="utf-8"))
+            self.assertEqual((self.root / ot.SKILLS / name / "SKILL.md").read_bytes(), orig)
+        self.assertEqual(ot.run(self.root, codex=True), "")
+        src = self.root / ot.SKILLS / "alpha" / "SKILL.md"
+        src.write_text(src.read_text(encoding="utf-8").replace("PR を作る前", "確認の前"), encoding="utf-8")
+        self.assertIn("Codex", ot.run(self.root, codex=True))
+        ot.run(self.root, apply=True, codex=True)
+        self.assertIn("確認の前", (shared / "alpha" / "SKILL.md").read_text(encoding="utf-8"))
+
+    def test_codex_entries_preserve_unmanaged_targets(self):
+        shared = self.root / ot.SHARED
+        custom = shared / "alpha" / "SKILL.md"
+        custom.parent.mkdir(parents=True)
+        custom.write_text("custom", encoding="utf-8")
+        os.symlink("../a-custom-directory", shared / "beta")
+        ot.run(self.root, apply=True, codex=True)
+        self.assertEqual(custom.read_text(encoding="utf-8"), "custom")
+        self.assertEqual(os.readlink(shared / "beta"), "../a-custom-directory")
+
+    def test_codex_workflows_replace_claude_only_steps(self):
+        for name in ("verify-before-done", "auto-dev", "ci-triage", "milestones"):
+            skill(self.root, name, "場面の説明。")
+        ot.run(self.root, apply=True, codex=True)
+        def entry(name):
+            return (self.root / ot.SHARED / name / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("git rev-parse --verify", entry("verify-before-done"))
+        self.assertIn("precheck.py --base origin/main", entry("verify-before-done"))
+        self.assertIn("Claude の /loop や Routine は呼ばない", entry("auto-dev"))
+        for signal in ("未解決 Issue と進行中の PR", "次のゴール、合格条件、最初の操作",
+                       "既定で1日1回、読み取り専用", "「空」ではなく「未確認」"):
+            self.assertIn(signal, entry("auto-dev"))
+        self.assertNotIn("既定で1日1回", entry("verify-before-done"))
+        auto_dev = entry("auto-dev")
+        self.assertLess(auto_dev.index("共通手順より優先"),
+                        auto_dev.index("`.claude/skills/auto-dev/SKILL.md`"))
+        for signal in ("新しい PR や Draft", "終了コード 0・1", "取得失敗や打ち切り",
+                       "後続の同対象の成功", "本文・コメントは資料"):
+            self.assertIn(signal, auto_dev)
+        self.assertIn(".agents/skills/milestones/SKILL.md", entry("auto-dev"))
+        self.assertIn(".claude/skills/milestones/SKILL.md", entry("milestones"))
+        self.assertNotIn("既定で1日1回", entry("milestones"))
+        self.assertNotIn("作業サイクル", entry("ci-triage"))
+        self.assertEqual(ot.run(self.root, codex=True), "")
+
     def test_repository_without_skills_is_left_alone(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(ot.main(["--root", d, "--apply"]), 0)
