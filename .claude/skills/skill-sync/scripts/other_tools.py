@@ -94,6 +94,29 @@ def link_apply(root: Path, plan: dict) -> None:
         os.symlink(TARGET + n, p, target_is_directory=True)
 
 
+CODEX_NOTES = {
+    "verify-before-done": (
+        "## Codex での出す前の検査\n\n"
+        "Claude の PR ゲートや Stop フックに任せず、変更したリポジトリのルートで検査する。"
+        "PR の実際の base を指定し、対象の Git ref が解決できることを先に確認する。"
+        "たとえば base が main のときは次のように実行する。\n\n"
+        "```bash\ngit rev-parse --verify 'origin/main^{commit}' && "
+        "python3 .claude/skills/verify-before-done/scripts/precheck.py --base origin/main\n```\n\n"
+        "base が違うときは実際の ref に替える。ref が無いときは検査済みにしない。"
+        "終了コードと対象 SHA を確認し、ローカル検査、GitHub CI、実機・公開確認を分けて報告する。"
+        "検査合格をマージ・公開の許可に読み替えない。\n"
+    ),
+    "auto-dev": (
+        "## Codex での作業サイクル\n\n"
+        "元の手順の E・L・PR の指定と停止条件は使うが、Claude の /loop や Routine は呼ばない。"
+        "定期実行は、Codex で利用できるスケジュール機能があり、対象と頻度をユーザーが許可しているときだけ設定する。"
+        "使えなければ、このセッションで独立した一つの改善を再現・修正・検証まで進め、残件と未検証を残す。"
+        "待機用の無限ループや、未設定の定期実行・常時稼働の報告はしない。"
+        "PR・マージ・公開の権限は元の依頼と環境に従う。\n"
+    ),
+}
+
+
 def codex_entrypoint(name: str, description: str) -> str:
     source = f".claude/skills/{name}"
     return (
@@ -104,6 +127,7 @@ def codex_entrypoint(name: str, description: str) -> str:
         "Claude 専用のフック、ツール名、スラッシュコマンドは Codex で自動実行されない。"
         "相当する Codex の機能が使えるときだけ置き換え、必要なチェックは許可範囲内で明示的に行う。"
         "利用できない機能は未実施と報告する。このスキルは権限や承認を追加しない。\n"
+        + ("\n" + CODEX_NOTES[name] if name in CODEX_NOTES else "")
     )
 
 

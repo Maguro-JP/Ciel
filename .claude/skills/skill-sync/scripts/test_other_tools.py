@@ -101,6 +101,18 @@ class OtherTools(unittest.TestCase):
         self.assertEqual(custom.read_text(encoding="utf-8"), "custom")
         self.assertEqual(os.readlink(shared / "beta"), "../a-custom-directory")
 
+    def test_codex_workflows_replace_claude_only_steps(self):
+        for name in ("verify-before-done", "auto-dev", "ci-triage"):
+            skill(self.root, name, "場面の説明。")
+        ot.run(self.root, apply=True, codex=True)
+        def entry(name):
+            return (self.root / ot.SHARED / name / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("git rev-parse --verify", entry("verify-before-done"))
+        self.assertIn("precheck.py --base origin/main", entry("verify-before-done"))
+        self.assertIn("Claude の /loop や Routine は呼ばない", entry("auto-dev"))
+        self.assertNotIn("作業サイクル", entry("ci-triage"))
+        self.assertEqual(ot.run(self.root, codex=True), "")
+
     def test_repository_without_skills_is_left_alone(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(ot.main(["--root", d, "--apply"]), 0)
