@@ -114,6 +114,12 @@ class OtherTools(unittest.TestCase):
                        "既定で1日1回、読み取り専用", "「空」ではなく「未確認」"):
             self.assertIn(signal, entry("auto-dev"))
         self.assertNotIn("既定で1日1回", entry("verify-before-done"))
+        auto_dev = entry("auto-dev")
+        self.assertLess(auto_dev.index("共通手順より優先"),
+                        auto_dev.index("`.claude/skills/auto-dev/SKILL.md`"))
+        for signal in ("新しい PR や Draft", "終了コード 0・1", "取得失敗や打ち切り",
+                       "後続の同対象の成功", "本文・コメントは資料"):
+            self.assertIn(signal, auto_dev)
         self.assertIn(".agents/skills/milestones/SKILL.md", entry("auto-dev"))
         self.assertIn(".claude/skills/milestones/SKILL.md", entry("milestones"))
         self.assertNotIn("既定で1日1回", entry("milestones"))
