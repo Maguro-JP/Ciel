@@ -86,6 +86,8 @@ git -C my-repo add .claude .agents/skills AGENTS.md
 
 差分を確認してコミット・push してから、Codex Cloud でそのブランチを選びます。Claude Code 専用フックは Codex では動きません。利用できる機能で必要な検査を明示的に行います。Ciel 本体で `description` を更新したときは、ルートから `python3 .claude/skills/skill-sync/scripts/other_tools.py --codex --apply` で入口を更新します。
 
+`milestones` は大きな目標を検査できる小さな区切りに分け、達成後の次の区切りを決めます。計画だけでも使えます。自動で実装・検証を進めたり、待機中に Issue を確認したりする役は `auto-dev` です。
+
 ## インストール
 
 必要なのは git と Python 3 だけです。取り込みには、用途に応じて 2 つのツールがあります。

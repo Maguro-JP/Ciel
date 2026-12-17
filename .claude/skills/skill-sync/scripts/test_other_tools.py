@@ -102,7 +102,7 @@ class OtherTools(unittest.TestCase):
         self.assertEqual(os.readlink(shared / "beta"), "../a-custom-directory")
 
     def test_codex_workflows_replace_claude_only_steps(self):
-        for name in ("verify-before-done", "auto-dev", "ci-triage"):
+        for name in ("verify-before-done", "auto-dev", "ci-triage", "milestones"):
             skill(self.root, name, "場面の説明。")
         ot.run(self.root, apply=True, codex=True)
         def entry(name):
@@ -114,6 +114,9 @@ class OtherTools(unittest.TestCase):
                        "既定で1日1回、読み取り専用", "「空」ではなく「未確認」"):
             self.assertIn(signal, entry("auto-dev"))
         self.assertNotIn("既定で1日1回", entry("verify-before-done"))
+        self.assertIn(".agents/skills/milestones/SKILL.md", entry("auto-dev"))
+        self.assertIn(".claude/skills/milestones/SKILL.md", entry("milestones"))
+        self.assertNotIn("既定で1日1回", entry("milestones"))
         self.assertNotIn("作業サイクル", entry("ci-triage"))
         self.assertEqual(ot.run(self.root, codex=True), "")
 
