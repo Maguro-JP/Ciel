@@ -110,6 +110,10 @@ class OtherTools(unittest.TestCase):
         self.assertIn("git rev-parse --verify", entry("verify-before-done"))
         self.assertIn("precheck.py --base origin/main", entry("verify-before-done"))
         self.assertIn("Claude の /loop や Routine は呼ばない", entry("auto-dev"))
+        for signal in ("未解決 Issue と進行中の PR", "次のゴール、合格条件、最初の操作",
+                       "既定で1日1回、読み取り専用", "「空」ではなく「未確認」"):
+            self.assertIn(signal, entry("auto-dev"))
+        self.assertNotIn("既定で1日1回", entry("verify-before-done"))
         self.assertNotIn("作業サイクル", entry("ci-triage"))
         self.assertEqual(ot.run(self.root, codex=True), "")
 
