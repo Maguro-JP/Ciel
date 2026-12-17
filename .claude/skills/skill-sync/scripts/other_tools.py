@@ -22,9 +22,11 @@
 使い方:
   other_tools.py [--root DIR]            見るだけ。直す所があれば終了コード 1
   other_tools.py [--root DIR] --apply    リンクと節を作る・最新にする
+  other_tools.py [--root DIR] --codex [--apply]   リンクを使わない Codex の入口を確認・更新する
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -34,6 +36,7 @@ FILE = "AGENTS.md"
 SKILLS = Path(".claude") / "skills"
 SHARED = Path(".agents") / "skills"
 TARGET = "../../.claude/skills/"
+CODEX_MARKER = "<!-- Ciel: generated Codex entrypoint; do not edit -->"
 PRECHECK = SKILLS / "verify-before-done" / "scripts" / "precheck.py"
 START = "<!-- ciel-skills:start（このマークの間は、スキル skill-sync が書き換えます。ほかの行には触りません） -->"
 END = "<!-- ciel-skills:end -->"
@@ -91,6 +94,60 @@ def link_apply(root: Path, plan: dict) -> None:
         os.symlink(TARGET + n, p, target_is_directory=True)
 
 
+def codex_entrypoint(name: str, description: str) -> str:
+    source = f".claude/skills/{name}"
+    return (
+        f"---\nname: {name}\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n\n"
+        f"{CODEX_MARKER}\n\n"
+        f"リポジトリのルートから `{source}/SKILL.md` を読み、その作業手順を Codex で行う。"
+        f"参照資料やスクリプトの相対パスは `{source}/` を基準に解決する。\n\n"
+        "Claude 専用のフック、ツール名、スラッシュコマンドは Codex で自動実行されない。"
+        "相当する Codex の機能が使えるときだけ置き換え、必要なチェックは許可範囲内で明示的に行う。"
+        "利用できない機能は未実施と報告する。このスキルは権限や承認を追加しない。\n"
+    )
+
+
+def codex_plan(root: Path, found: list) -> dict:
+    """正規 Ciel リンクと管理対象だけを移行。自前のスキルや別のリンクを守る。"""
+    base = root / SHARED
+    if base.parent.is_symlink() or base.is_symlink():
+        raise ValueError("リンク経由の .agents/skills には書き込みません。")
+    update, blocked = {}, []
+    for name, description in found:
+        entry = base / name
+        target = entry / "SKILL.md"
+        expected = codex_entrypoint(name, description)
+        if entry.is_symlink():
+            managed = os.readlink(entry) == TARGET + name
+        elif entry.is_file():
+            # Git の core.symlinks=false ではリンクが参照先文字列の実ファイルになる。
+            managed = entry.stat().st_size == len(TARGET + name) and entry.read_bytes() == (TARGET + name).encode()
+        elif entry.is_dir():
+            if target.is_symlink() or not target.is_file():
+                blocked.append(name)
+                continue
+            current = target.read_text(encoding="utf-8", errors="replace")
+            if current == expected:
+                continue
+            managed = CODEX_MARKER in current.splitlines()
+        else:
+            managed = not entry.exists()
+        if managed:
+            update[name] = expected
+        else:
+            blocked.append(name)
+    return {"update": update, "blocked": blocked}
+
+
+def codex_apply(root: Path, plan: dict) -> None:
+    for name, content in plan["update"].items():
+        entry = root / SHARED / name
+        if entry.is_symlink() or entry.is_file():
+            entry.unlink()
+        entry.mkdir(parents=True, exist_ok=True)
+        (entry / "SKILL.md").write_bytes(content.encode("utf-8"))
+
+
 def section(root: Path, found: list) -> str:
     lines = [START, "## このリポジトリの決まりとスキル（どの AI のツールでも）", "",
              "- 決まりは、根の `CLAUDE.md` にあります。作業の前に読み、Claude Code と同じ決まりで動きます（ユーザーの指示が一番上です）。",
@@ -114,24 +171,26 @@ def merged(text: str, block: str) -> str:
     return text + ("" if text.endswith("\n") else "\n") + "\n" + block
 
 
-def run(root, apply: bool = False) -> str:
+def run(root, apply: bool = False, codex: bool = False) -> str:
     """すること（apply なら、したこと）の 1 行。何も無ければ空。スキルの無いリポジトリでは何もしない。"""
     root = Path(root)
     found = skills(root)
     if not found:
         return ""
-    plan = link_plan(root, [n for n, _ in found])
+    plan = codex_plan(root, found) if codex else link_plan(root, [n for n, _ in found])
     path = root / FILE
     old = path.read_text(encoding="utf-8") if path.is_file() else ""
     new = merged(old, section(root, found))
     said = []
-    if plan["make"] or plan["remove"]:
+    if codex and plan["update"]:
+        said.append(f".agents/skills の Codex 入口 {len(plan['update'])} 件を{'更新した' if apply else '更新する'}")
+    if not codex and (plan["make"] or plan["remove"]):
         said.append(f".agents/skills のリンクを {len(plan['make'])} 本{'作った' if apply else '作る'}"
                     + (f"、{len(plan['remove'])} 本{'消した' if apply else '消す'}" if plan["remove"] else ""))
     if new != old:
         said.append(f"AGENTS.md のスキルの節を{'最新にした' if apply else '最新にする'}")
     if apply:
-        link_apply(root, plan)
+        (codex_apply if codex else link_apply)(root, plan)
         if new != old:
             path.write_text(new, encoding="utf-8")
     if plan["blocked"] and said:
@@ -143,12 +202,13 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=".")
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--codex", action="store_true", help="リンクではなく通常ファイルの Codex 入口を作る")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
     if not root.is_dir():
         print(f"ディレクトリが無い: {root}", file=sys.stderr)
         return 2
-    said = run(root, a.apply)
+    said = run(root, a.apply, a.codex)
     print(f"ほかの AI のツール（{root.name}）: " + (said or "同じ（何もしない）"))
     return 0 if a.apply or not said else 1
 

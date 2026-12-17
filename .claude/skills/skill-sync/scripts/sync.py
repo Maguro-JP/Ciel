@@ -290,14 +290,14 @@ def agents_md_step(target_root: Path, apply: bool, names) -> str:
     return what if what in ("update", "add", "create") else ""
 
 
-def other_tools_step(target_root: Path, apply: bool) -> str:
+def other_tools_step(target_root: Path, apply: bool, codex: bool = False) -> str:
     """ほかの AI のツール（Codex、Gemini CLI、Copilot など）向けの、スキルの置き場（.agents/skills のリンク）と AGENTS.md のスキルの節
     （other_tools.py）。コピーのあとに動かす（リンクの行き先がそろってから）。戻り値は、すること・したことの 1 行。無ければ空。"""
     import importlib.util
     spec = importlib.util.spec_from_file_location("skill_sync_other_tools", Path(__file__).resolve().parent / "other_tools.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.run(target_root, apply)
+    return mod.run(target_root, apply, codex)
 
 
 def main():
@@ -306,7 +306,10 @@ def main():
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--only")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--codex", action="store_true", help="Codex がリンクなしで読める入口も作る")
     a = ap.parse_args()
+    if a.only and a.codex:
+        ap.error("--codex は全体同期で指定してください（--only とは併用不可）")
 
     target_root = Path(a.target).resolve()
     if not target_root.is_dir():
@@ -366,7 +369,7 @@ def main():
             apply_hooks(target_root, [], [], cur, missing)
 
     agents = agents_md_step(target_root, a.apply, names)
-    others = other_tools_step(target_root, a.apply) if not a.only else ""  # 絞った実行（--only）は、選んだ物だけに触る
+    others = other_tools_step(target_root, a.apply, a.codex) if not a.only else ""  # 絞った実行（--only）は、選んだ物だけに触る
 
     if a.json:
         print(json.dumps({"target": str(target_root), "add": add,
@@ -377,7 +380,7 @@ def main():
                           "applied": a.apply}, ensure_ascii=False, indent=2))
         return 0 if not (add or upd or h_add or h_upd or guards or missing or fixed or agents or others) else (0 if a.apply else 1)
 
-    if not add and not upd and not h_add and not h_upd and not guards and not missing and not fixed and not agents:
+    if not add and not upd and not h_add and not h_upd and not guards and not missing and not fixed and not agents and not others:
         return 0          # 差分なし。何も言わない
 
     # 向きが読めるように書く。Ciel が元で、対象リポジトリに入れる

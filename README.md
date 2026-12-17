@@ -73,6 +73,19 @@ Claude Code のスキルを作り、集め、直し、配るための公開リ�
 
 5. もう一度 2 のコマンドを流して、何も出ずに終了コード 0 で終われば、最新です。
 
+### Codex Cloud で使う
+
+Ciel には `.agents/skills/<名前>/SKILL.md` を通常ファイルとして登録しています。Cloud の作業環境で Ciel リポジトリとそのファイルのあるブランチを選ぶと、シンボリックリンクなしで検出できます。手順・スクリプト・資料は引き続き `.claude/skills/` の本体を参照します。
+
+別のリポジトリにも同じ入口を配る場合:
+
+```bash
+python3 Ciel/.claude/skills/skill-sync/scripts/sync.py my-repo --codex --apply
+git -C my-repo add .claude .agents/skills AGENTS.md
+```
+
+差分を確認してコミット・push してから、Codex Cloud でそのブランチを選びます。Claude Code 専用フックは Codex では動きません。利用できる機能で必要な検査を明示的に行います。Ciel 本体で `description` を更新したときは、ルートから `python3 .claude/skills/skill-sync/scripts/other_tools.py --codex --apply` で入口を更新します。
+
 ## インストール
 
 必要なのは git と Python 3 だけです。取り込みには、用途に応じて 2 つのツールがあります。
@@ -93,7 +106,7 @@ python3 Ciel/.claude/skills/skill-sync/scripts/sync.py /path/to/repo --apply   #
 .claude/skills/        スキル本体（1 スキル = 1 ディレクトリ）。Ciel 自身でも効く
 .claude/hooks/         全リポジトリに配るフック（言語の決まり、場面の案内、失敗の記録の差し込み）
 .claude/settings.json  フックの登録
-.agents/skills/        ほかの AI のツールが探す置き場（.claude/skills へのリンク。other_tools.py が作る）
+.agents/skills/        ほかの AI のツールが探す置き場（Ciel では通常ファイルの入口。配布先も --codex で同じ形式）
 AGENTS.md              ほかの AI のツールが最初に読む入口（決まり、スキルの一覧、引き継ぎと連絡）
 templates/             新しいスキルのひな形と、個人設定のひな形
 scripts/               validate.sh（検証）、install.sh（取り込み）、hooks-smoke.py（フックの煙テスト）、run-tests.py（テストを 1 本ずつ動かす）、コーパスの収集と解析

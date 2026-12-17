@@ -70,6 +70,37 @@ class OtherTools(unittest.TestCase):
         self.assertIn("| alpha | PR を作る前に使う。 |", text)
         self.assertEqual(text.count(ot.END), 1)
 
+    def test_codex_entries_migrate_symlink_plain_git_stub_and_preserve_claude(self):
+        shared = self.root / ot.SHARED
+        shared.mkdir(parents=True)
+        os.symlink(ot.TARGET + "alpha", shared / "alpha")
+        (shared / "beta").write_bytes((ot.TARGET + "beta").encode())
+        originals = {n: (self.root / ot.SKILLS / n / "SKILL.md").read_bytes() for n in ("alpha", "beta")}
+        self.assertIn("Codex", ot.run(self.root, codex=True))
+        self.assertTrue((shared / "alpha").is_symlink())
+        ot.run(self.root, apply=True, codex=True)
+        for name, orig in originals.items():
+            entry = shared / name
+            self.assertFalse(entry.is_symlink())
+            self.assertIn(f"`.claude/skills/{name}/SKILL.md`", (entry / "SKILL.md").read_text(encoding="utf-8"))
+            self.assertEqual((self.root / ot.SKILLS / name / "SKILL.md").read_bytes(), orig)
+        self.assertEqual(ot.run(self.root, codex=True), "")
+        src = self.root / ot.SKILLS / "alpha" / "SKILL.md"
+        src.write_text(src.read_text(encoding="utf-8").replace("PR を作る前", "確認の前"), encoding="utf-8")
+        self.assertIn("Codex", ot.run(self.root, codex=True))
+        ot.run(self.root, apply=True, codex=True)
+        self.assertIn("確認の前", (shared / "alpha" / "SKILL.md").read_text(encoding="utf-8"))
+
+    def test_codex_entries_preserve_unmanaged_targets(self):
+        shared = self.root / ot.SHARED
+        custom = shared / "alpha" / "SKILL.md"
+        custom.parent.mkdir(parents=True)
+        custom.write_text("custom", encoding="utf-8")
+        os.symlink("../a-custom-directory", shared / "beta")
+        ot.run(self.root, apply=True, codex=True)
+        self.assertEqual(custom.read_text(encoding="utf-8"), "custom")
+        self.assertEqual(os.readlink(shared / "beta"), "../a-custom-directory")
+
     def test_repository_without_skills_is_left_alone(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(ot.main(["--root", d, "--apply"]), 0)
