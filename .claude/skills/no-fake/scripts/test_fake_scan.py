@@ -482,5 +482,15 @@ class DiffTexts(unittest.TestCase):
         self.assertEqual([(f.id, f.line) for f in hits], [("S01", 4)])
 
 
+class ParseDiffHunkBody(unittest.TestCase):
+    def test_hunk_lines_starting_with_plus_plus_or_minus_minus_are_kept(self):
+        # ハンクの中の "+++x" や "---y" は、中身が "++x"・"--y" の行。見出しと取り違えて落とすと、あとの行番号がずれる
+        text = ("diff --git a/app/a.py b/app/a.py\n--- a/app/a.py\n+++ b/app/a.py\n"
+                "@@ -1,2 +1,3 @@\n----y\n+++x\n+a = 1\n+b = 2\n")
+        fd = fake_scan.parse_diff(text)[0]
+        self.assertEqual([(n, t) for n, t, _ in fd.added], [(1, "++x"), (2, "a = 1"), (3, "b = 2")])
+        self.assertEqual([(n, t) for n, t, _ in fd.removed], [(1, "---y")])
+
+
 if __name__ == "__main__":
     unittest.main()
