@@ -6,7 +6,7 @@
 #   install.sh <名前> /path/to/repo  そのリポジトリで使う（コミットが要る）
 #   install.sh --all <行き先>        全部置く
 #
-# 定期的な配布は Raphael（private）の workflow が週1回まとめて行う。
+# 定期的な配布は、配る側（private のリポジトリ）の workflow が週1回まとめて行う。
 # 各リポジトリに同期用の workflow は置かない。
 #
 # Claude Code が読むのは .claude/skills/ の下だけ。それ以外の場所に
