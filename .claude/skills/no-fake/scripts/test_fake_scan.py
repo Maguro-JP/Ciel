@@ -317,6 +317,19 @@ class Diff(unittest.TestCase):
         self.assertEqual(sorted((f["path"], f["id"]) for f in json.loads(out)["findings"]),
                          sorted((n, "S01") for n in names + ['app/re"named.py']))
 
+    def test_files_with_a_backslash_in_their_names_are_reported_under_their_own_names(self):
+        # Linux や macOS ではバックスラッシュは名前の一字で、区切りではない。/ に変えると、無いファイルの名前で出る
+        if os.sep == "\\":
+            self.skipTest("Windows ではバックスラッシュが区切りなので、名前に入らない")
+        bad = "\n\ndef more():\n    try:\n        go()\n    except Exception:\n        pass\n\n\nmore()\n"
+        try:
+            r = Repo({"back\\slash.py": "x = 1\n"})
+        except OSError:
+            self.skipTest("この環境では、バックスラッシュのある名前のファイルを作れない")
+        r.write({"back\\slash.py": "x = 1\n" + bad})
+        code, out = r.scan("--diff", "main", "--json")
+        self.assertEqual([(f["path"], f["id"]) for f in json.loads(out)["findings"]], [("back\\slash.py", "S01")])
+
     def test_git_settings_that_change_the_name_prefix_do_not_hide_the_diff(self):
         # diff.noprefix や diff.mnemonicPrefix を設定した手元では、差分の見出しの名前の前の字（a/ と b/）が変わる。
         # そのまま読むと、名前を読めずに、足した行が検査から黙って抜ける

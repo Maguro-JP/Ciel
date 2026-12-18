@@ -159,7 +159,8 @@ class FileDiff:
 
 # ---- 場所の見分け ----------------------------------------------------------
 def norm(rel: str) -> str:
-    return str(rel).replace("\\", "/")
+    # バックスラッシュが区切りなのは Windows だけで、ほかでは名前の一字なので残す
+    return str(rel).replace(os.sep, "/")
 
 
 def is_skipped(rel: str) -> bool:
