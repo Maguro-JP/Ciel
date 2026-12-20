@@ -184,7 +184,7 @@
 - 直した日:
 - 担当: 親のセッション（2026-12-02 22:51）
 - Issue: #112
-- 根拠: gh api の PR の作成とマージは、ci_merge_gate.py が方針と precheck の記録を見る形に直した（23f0f58、20b8c48）。残りは、pr_gate.py が方針を読まずに、gh pr と main への push の前に毎回 ❓ を求める所で、pr_gate.py の編集はツールの権限（auto モードの分類器）が止める
+- 根拠: gh api の PR の作成とマージは、ci_merge_gate.py が方針と precheck の記録を見る形に直した（ed67b69、489061d）。残りは、pr_gate.py が方針を読まずに、gh pr と main への push の前に毎回 ❓ を求める所で、pr_gate.py の編集はツールの権限（auto モードの分類器）が止める
 
 ## B-016 帳簿のひな形の見本が B-001 の番号を使い、写った帳簿に同じ番号が 2 つある
 - 重さ: 軽い
@@ -1297,7 +1297,7 @@
 - Issue: #159
 - 症状: user-terms の terms_learn.py --candidates が、人の発言ではない文（通知、フックの差し戻し、システムの知らせ）の語を、ユーザーの語として数える。候補の上位が、通知の文の英語の語（was、This、worker、process、restarted）になる
 - 再現の手順: 通知や差し戻しの文が何回も入った会話の記録に、terms_learn.py --candidates を掛ける
-- 直したコミット: a31b274
+- 直したコミット: efb5264
 - 修正版:
 - 直した日: 2026-12-20 11:11
 - 根拠: test_terms.py に足した 2 本が、直す前は落ち、直したあとは 23 件が通る
@@ -1310,7 +1310,7 @@
 - Issue: #103
 - 症状: code-check の common.py が、バックスラッシュのある名前のファイルを、違う名前（back/slash.py）にし、飛ばす場所とテストの見分けを、無いディレクトリの名前で決める
 - 再現の手順: 一時のディレクトリに back\slash.py を置いて common.relpath に渡す（test_common.py）
-- 直したコミット: 20b8c48
+- 直したコミット: 489061d
 - 修正版:
 - 直した日: 2026-12-20 11:11
 - 根拠: test_common.py の 2 件が、直す前の common.py では落ち、直したあとは通る
@@ -1323,7 +1323,7 @@
 - Issue: #103
 - 症状: actions-watch の ci_prompt.py が、check の 1 つが通った通知（check_run.completed）に、通ったので聞かずにマージする、と出す。ci_state.py は同じ通知を、動いている、と読む
 - 再現の手順: kind が check_run.completed で conclusion が success の文を ci_prompt.py に渡す（test_ci_state.py の OneCheck）
-- 直したコミット: 20b8c48
+- 直したコミット: 489061d
 - 修正版:
 - 直した日: 2026-12-20 11:11
 - 根拠: test_ci_state.py の OneCheck が、直す前の ci_prompt.py では落ち、直したあとは通る
@@ -1336,7 +1336,7 @@
 - Issue: #160
 - 症状: session-watch の judge.py が、上限で止まったまま、起こすルーティンの無いセッションを、待機のままにする
 - 再現の手順: weekly limit で落ちて 20 日、ルーティンの無い、AI が作ったセッションを judge に渡す（test_judge.py）
-- 直したコミット: 20b8c48
+- 直したコミット: 489061d
 - 修正版:
 - 直した日: 2026-12-20 11:11
 - 根拠: test_judge.py に足した試験が、直す前の judge.py では落ち、直したあとは通る
@@ -1349,7 +1349,20 @@
 - Issue: #161
 - 症状: session-watch の judge.py が、読むだけで取った clone（owner/repo の形の場所に置かれる）を見つけず、clone 無しと出す
 - 再現の手順: clones の 1 段下に置いた clone で judge を動かす（test_judge.py）
-- 直したコミット: 20b8c48
+- 直したコミット: 489061d
 - 修正版:
 - 直した日: 2026-12-20 11:11
 - 根拠: test_judge.py に足した試験が、直す前の judge.py では落ち、直したあとは通る
+
+## B-107 担当（エージェント）のコミットメッセージに付いたセッションの URL の行が、取り込んだあとの push で、公開の作業のブランチに出た
+- 重さ: 重い
+- 状態: 修正済み
+- 見つけた日: 2026-12-20 11:26
+- 知った所: precheck の commit messages の段（2026-12-20）
+- Issue: #162
+- 症状: 担当（エージェント）のコミットメッセージに付いたセッションの URL の行が、取り込んだあとの push で、公開の作業のブランチに出た
+- 再現の手順: メッセージにセッションの URL の行があるコミットを取り込んで、git push する（test_push_msg_gate.py）
+- 直したコミット: 69ae39d
+- 修正版:
+- 直した日: 2026-12-20 11:27
+- 根拠: push の前に止めるフック（push_msg_gate.py）と、担当のプロンプトの決まりを足した。test_push_msg_gate.py の 5 件と、担当のブランチの実物で、止まることを見た。出てしまったブランチは GitHub に残っていて、消す操作はツールの権限（auto モードの分類器）が止める
