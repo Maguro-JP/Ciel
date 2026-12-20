@@ -23,7 +23,8 @@ description: GitHub Actions の通知を必ず受け取り、終わる前に確�
 5. 完了の通知なら、`✅ Actions: PR #N は通りました（<sha の先頭 7 桁>）` を 1 行。そのあとは聞かずにマージする。方針（`auto_merge` が false、`human_review_required` が true）や他の人の関わりで許可が要るときだけ `❓ <リポジトリ>: PR #N をマージしてよいですか（Actions 通過）` を 1 行
 6. 落ちた通知なら、`❌ Actions: PR #N は落ちました` を 1 行書き、ci-triage で原因を特定して直し、push して次の通知を待つ。マージも ❓ もしない
 7. workflow の無いリポジトリは通知が来ない。マージの前に `gh api repos/<owner>/<repo>/commits/<head の sha>/check-runs` を `--jq` なしで読み（`--jq .total_count` でもよい）、0 件か全部 success・skipped なら、マージに `-f sha=<その sha>` を付けて呼ぶ。フックはこの結果を見て通す（同じターンで読んだ結果も見える）。作成や push の直後の 0 件は、workflow がまだ check を作っていないだけのことがあるので、`.github/workflows/` の起動条件も見てから決める。PR の番号と「Actions は無い」を書いた ❓ か 🔵 の行でも通るが、マージの呼び出しより前に書き終えた自分の文の行だけを数える
-8. マージしたら `unsubscribe_pr_activity` で購読を外す（solo-pr-flow の後片付け）
+8. 方針で人の返事が要るリポジトリ（`auto_merge` が false か `human_review_required` が true）では、gh api のマージも、最後の人の発言にその PR の番号とマージの語が無ければ `ci_merge_gate.py` が止める。方針は、作業の木の origin がそのリポジトリならその木の、違えば親のディレクトリの直下の clone の `.claude/policy/*.json` を読む
+9. マージしたら `unsubscribe_pr_activity` で購読を外す（solo-pr-flow の後片付け）
 
 ## フック
 
