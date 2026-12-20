@@ -18,6 +18,7 @@ from pathlib import Path
 HOOK = Path(__file__).resolve().parent.parent / "hooks" / "push_msg_gate.py"
 SESSION_LINE = "Claude-Session: https://claude.ai/code/" + "session_" + "01" + "TESTtest" * 3
 MAIL = "someone" + "@" + "example.org"
+ALLOWED = "Co-Authored-By: Claude <noreply" + "@" + "anthropic.com>"  # 付けてよい末尾の行
 
 
 class Gate(unittest.TestCase):
@@ -61,7 +62,7 @@ class Gate(unittest.TestCase):
 
     def test_2_rewritten_message_passes(self):
         self.commit("b", "直した\n\n" + SESSION_LINE)
-        self.git("commit", "-q", "--amend", "-m", "直した\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+        self.git("commit", "-q", "--amend", "-m", "直した\n\n" + ALLOWED)
         self.assertEqual(self.hook("git push origin main")[0], 0)
 
     def test_3_commits_already_on_the_remote_do_not_block(self):
