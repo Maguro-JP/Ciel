@@ -162,7 +162,7 @@ $EDITOR .claude/skills/my-new-skill/SKILL.md
 | [`lessons`](.claude/skills/lessons/) | 失敗の記録。場面・起きたこと・判定の誤り・次から の 4 行で残し、開始時と、同じ場面に来たときに、フックが差し込む |
 | [`token-efficiency`](.claude/skills/token-efficiency/) | トークンと文脈を節約する。フックの差し込み量を測る |
 | [`background-first`](.claude/skills/background-first/) | ユーザーが優先。長い処理は裏で動かし、ターンを短く終える。フックが前面の長いコマンドを止める |
-| [`common-sense`](.claude/skills/common-sense/) | 当たり前のことをやる、おかしいことをおかしいと思う、疑問は調べる、自分の知識は古いと認識する。フックが今日の日付を出し、調べていない推測とマージのあとの止まりを差し戻し、同じ失敗と記憶で書いた依存を知らせる |
+| [`common-sense`](.claude/skills/common-sense/) | 当たり前のことをやる、おかしいことをおかしいと思う、疑問は調べる、自分の知識は古いと認識する。フックが今日の日付を出し、調べていない推測、原因の行の無い先延ばし、マージのあとの止まりを差し戻し、同じ失敗と記憶で書いた依存を知らせる |
 | [`bug-first`](.claude/skills/bug-first/) | 何よりもバグ修正を優先させる。特に致命的なバグ、クラッシュや操作不能、破損や漏洩等は即修正版を出す。重さを決めて帳簿（docs/reports/bugs.md）と GitHub の Issue に残し、致命的は今の作業を止め、再現するテストを先に書いて直し、版を上げて Release まで出す |
 | [`bug-squad`](.claude/skills/bug-squad/) | 不具合やバグの直しを、確実にそしてスピードで。帳簿の 1 件に 1 本の担当（Agent）を着けて並列で直させる。担当の無い致命的・重いを残したまま作業を進めて終えるターンを Stop フックが差し戻す。担当の名前を書いたまま期限を過ぎた件と、Issue の無いバグも、同じフックが通さない |
 
