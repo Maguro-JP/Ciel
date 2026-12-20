@@ -40,7 +40,7 @@ python3 .claude/skills/session-watch/scripts/judge.py --sessions sessions.json -
 | 上限で止まった | 理由に weekly limit か rejected | 待機（patrol の決まり）。戻ったら次の実行で動く。起こすルーティンが無いまま 8 日以上止まっている物は、上限が戻っても動かないので、無駄として消す |
 | 宙に浮いたルーティン | 有効なルーティンの紐づけ先が、AI が立てて消したセッション | `update_trigger enabled=false` で無効にする。紐づけ先が一覧に無い（人のセッションか、一覧の外）なら待機 |
 | 無駄 | AI が立てた（`parent_session_id`、tag `feedback-session:`・`ciel:`・`config:meta-mcp-own-entry`、origin が claude_code_mcp_seed）、ルーティン無し、3 日以上動いていない | `archive_session` で消す（`unarchive_session` で戻せる）。`feedback-session:keep` の付いたものは残す |
-| 分からない | ルーティンの先のリポジトリの clone が手元に無い | 待機。clone を置けば次から判定できる |
+| 分からない | ルーティンの先のリポジトリの clone が手元に無い | 待機のままにしない。その回で clone を置いて、判定をやり直す。`add_repo`（read）で読めるようにし、中身を展開しない浅い clone（`git clone --depth 1 --no-checkout`）で足りる。読むだけの clone が `<owner>/<repo>` の場所に置かれても、judge.py は 1 段下まで探す |
 | 回っている・動いている・待機 | 上のどれでもない | 無し |
 | （見ない） | 人が開いて、ルーティンに紐づいていない | 表に出さない。消さない・聞かない・知らせない。数だけ最後の行に出す |
 

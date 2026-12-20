@@ -184,6 +184,7 @@
 - 直した日:
 - 担当: 親のセッション（2026-12-02 22:51）
 - Issue: #112
+- 根拠: gh api の PR の作成とマージは、ci_merge_gate.py が方針と precheck の記録を見る形に直した（23f0f58、20b8c48）。残りは、pr_gate.py が方針を読まずに、gh pr と main への push の前に毎回 ❓ を求める所で、pr_gate.py の編集はツールの権限（auto モードの分類器）が止める
 
 ## B-016 帳簿のひな形の見本が B-001 の番号を使い、写った帳簿に同じ番号が 2 つある
 - 重さ: 軽い
@@ -1134,15 +1135,16 @@
 
 ## B-090 no-fake の fake_scan.py が、バックスラッシュのある名前のファイルを、違う名前（back/slash.py）で出す
 - 重さ: 軽い
-- 状態: 確認待ち
+- 状態: 修正済み
 - 見つけた日: 2026-12-12 01:16
 - 知った所: B-073 の担当の報告（2026-12-12。一時のリポジトリで動かして確かめた）
 - Issue: #139
 - 症状: no-fake の fake_scan.py が、バックスラッシュのある名前のファイルを、違う名前（back/slash.py）で出す
 - 再現の手順: 一時のリポジトリで、バックスラッシュを含む名前のファイルに、fake_scan.py が拾う形を足して、--diff の出力の名前を見る
-- 直したコミット: b47a413
+- 直したコミット: 6a6194c
 - 修正版:
-- 直した日:
+- 直した日: 2026-12-20 11:11
+- 根拠: PR #158 が main に入った
 
 ## B-091 content-audit のテスト（test_audit.py）が、~/.config/content-audit/names.txt のある環境で 2 件落ちる（テストが本物の HOME の名前の一覧を読む）
 - 重さ: 軽い
@@ -1276,24 +1278,78 @@
 
 ## B-101 no-fake の fake_scan.py の差分の読み（parse_diff）が、ハンクの中の、+++ か --- で始まる中身の行を落とし、検出を落として、あとの行番号をずらす
 - 重さ: 軽い
-- 状態: 確認待ち
+- 状態: 修正済み
 - 見つけた日: 2026-12-19 00:10
 - 知った所: Issue #103 のコメント 24
 - Issue: #103
 - 症状: ほかの 3 本の検査（scan.py、audit.py、proofread.py）の差分の読みは、見出しの区間を見分ける形に直してあるが、fake_scan.py だけが古い形のまま
 - 再現の手順: 足した行の中身が ++ で始まる行（差分では +++ で始まる）をハンクの中に持つ差分を、fake_scan.py --diff に読ませる
-- 直したコミット: d38f68c
+- 直したコミット: 6a6194c
 - 修正版:
-- 直した日:
+- 直した日: 2026-12-20 11:11
+- 根拠: PR #158 が main に入った
 
 ## B-102 user-terms の terms_learn.py --candidates が、人の発言ではない文（通知、フックの差し戻し、システムの知らせ）の語を、ユーザーの語として数える。候補の上位が、通知の文の英語の語（was、This、worker、process、restarted）になる
 - 重さ: 軽い
-- 状態: 未修正
+- 状態: 修正済み
 - 見つけた日: 2026-12-20 10:42
 - 知った所: 週 1 回の skill-upkeep（2026-W51）で動かした出力
 - Issue: #159
 - 症状: user-terms の terms_learn.py --candidates が、人の発言ではない文（通知、フックの差し戻し、システムの知らせ）の語を、ユーザーの語として数える。候補の上位が、通知の文の英語の語（was、This、worker、process、restarted）になる
 - 再現の手順: 通知や差し戻しの文が何回も入った会話の記録に、terms_learn.py --candidates を掛ける
-- 直したコミット:
+- 直したコミット: a31b274
 - 修正版:
-- 直した日:
+- 直した日: 2026-12-20 11:11
+- 根拠: test_terms.py に足した 2 本が、直す前は落ち、直したあとは 23 件が通る
+
+## B-103 code-check の common.py が、バックスラッシュのある名前のファイルを、違う名前（back/slash.py）にし、飛ばす場所とテストの見分けを、無いディレクトリの名前で決める
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-20 11:11
+- 知った所: Issue #103 の継続バグ探索（common.py の無条件のバックスラッシュの置き換え）
+- Issue: #103
+- 症状: code-check の common.py が、バックスラッシュのある名前のファイルを、違う名前（back/slash.py）にし、飛ばす場所とテストの見分けを、無いディレクトリの名前で決める
+- 再現の手順: 一時のディレクトリに back\slash.py を置いて common.relpath に渡す（test_common.py）
+- 直したコミット: 20b8c48
+- 修正版:
+- 直した日: 2026-12-20 11:11
+- 根拠: test_common.py の 2 件が、直す前の common.py では落ち、直したあとは通る
+
+## B-104 actions-watch の ci_prompt.py が、check の 1 つが通った通知（check_run.completed）に、通ったので聞かずにマージする、と出す。ci_state.py は同じ通知を、動いている、と読む
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-20 11:11
+- 知った所: Issue #103 の継続バグ探索（ci_state.py の check_run.completed）
+- Issue: #103
+- 症状: actions-watch の ci_prompt.py が、check の 1 つが通った通知（check_run.completed）に、通ったので聞かずにマージする、と出す。ci_state.py は同じ通知を、動いている、と読む
+- 再現の手順: kind が check_run.completed で conclusion が success の文を ci_prompt.py に渡す（test_ci_state.py の OneCheck）
+- 直したコミット: 20b8c48
+- 修正版:
+- 直した日: 2026-12-20 11:11
+- 根拠: test_ci_state.py の OneCheck が、直す前の ci_prompt.py では落ち、直したあとは通る
+
+## B-105 session-watch の judge.py が、上限で止まったまま、起こすルーティンの無いセッションを、待機のままにする
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-20 11:11
+- 知った所: 2026-12-20 に judge.py を動かした出力
+- Issue: #160
+- 症状: session-watch の judge.py が、上限で止まったまま、起こすルーティンの無いセッションを、待機のままにする
+- 再現の手順: weekly limit で落ちて 20 日、ルーティンの無い、AI が作ったセッションを judge に渡す（test_judge.py）
+- 直したコミット: 20b8c48
+- 修正版:
+- 直した日: 2026-12-20 11:11
+- 根拠: test_judge.py に足した試験が、直す前の judge.py では落ち、直したあとは通る
+
+## B-106 session-watch の judge.py が、読むだけで取った clone（owner/repo の形の場所に置かれる）を見つけず、clone 無しと出す
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-20 11:11
+- 知った所: 2026-12-20 に judge.py を動かした出力
+- Issue: #161
+- 症状: session-watch の judge.py が、読むだけで取った clone（owner/repo の形の場所に置かれる）を見つけず、clone 無しと出す
+- 再現の手順: clones の 1 段下に置いた clone で judge を動かす（test_judge.py）
+- 直したコミット: 20b8c48
+- 修正版:
+- 直した日: 2026-12-20 11:11
+- 根拠: test_judge.py に足した試験が、直す前の judge.py では落ち、直したあとは通る
