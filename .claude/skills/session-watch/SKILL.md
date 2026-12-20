@@ -11,8 +11,14 @@ AI が作ったセッションは AI が責任を持って管理する。催促�
 
 ## 手順
 
-1. 一覧を取って、ファイルに書く。`list_sessions(mine=true, limit=100)` と `list_triggers(limit=100)`（複数ページは配列をつなげる）の結果を、
-   scratchpad の `sessions.json` と `triggers.json` に書く。MCP の一覧は Python から呼べないので、ここだけ手で写す
+1. 一覧を取って、judge.py が使う欄だけをファイルに書く。ルーティンの一覧は 1 本ごとに文の全部（数千文字）が返るので、
+   そのまま写すと文脈が膨らんで回らなくなる。ページを小さく取り（`list_sessions(mine=true, limit=20)` を after_id で続けて 100 本まで、
+   `list_triggers(limit=10)` を cursor で最後まで）、1 ページ読むたびに Python で scratchpad の `sessions.json` と `triggers.json` に足していく。
+   - セッションの欄: `id`、`title`、`session_status`、`status_bucket`、`updated_at`、`origin`、`parent_session_id`、`tags`、
+     `post_turn_summary` の `status_detail`・`needs_action`・`recent_action`
+   - ルーティンの欄: `id`、`name`、`enabled`、`persistent_session_id`、`cron_expression`、`last_run` の `status`、
+     `prompt`（リポジトリの名前を読むためだけに、先頭の 80 文字まで。文の全部は書かない）
+   MCP の一覧は Python から呼べないので、ここだけ手で写す。文脈が大きいセッションでは、この手順を Agent に取らせる
 2. 判定する
 
 ```
