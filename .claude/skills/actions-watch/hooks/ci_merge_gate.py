@@ -49,6 +49,16 @@ def main() -> int:
         st = ci_state.read(path)
     except OSError:
         return 0
+    # 方針で人の返事が要るリポジトリは、Actions の判定の前に、人の発言にその PR の番号とマージの語があるかを見る。
+    # pr_gate.py は MCP と gh pr の形しか見ないので、gh api のマージはここで止めないと返事なしで通る（B-015）
+    try:
+        pol = ci_state.policy_for(repo, str(d.get("cwd") or os.getcwd()))
+    except (OSError, ValueError) as e:
+        print(f"方針が読めないので、今までどおり Actions だけで判定する（{type(e).__name__}）", file=sys.stderr)
+        pol = None
+    if pol and ci_state.needs_human(pol[1]) and not ci_state.human_said_merge(st, int(n)):
+        print(f"方針（{pol[0]}）で、人の返事が要る。PR #{n} のマージを ❓ で 1 行聞く", file=sys.stderr)
+        return 2
     if ci_state.says_no_actions(st, int(n)):
         return 0
     last = ci_state.latest(st, int(n), repo)

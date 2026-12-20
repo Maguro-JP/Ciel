@@ -10,7 +10,9 @@
 """
 
 import json
+import os
 import re
+import subprocess
 import sys
 
 # 通知の中の目印。kind のあとに head_sha と pr が続く（間に説明の文が挟まる）
@@ -339,6 +341,59 @@ def human_turn(state: dict) -> dict:
     if not starts:
         return {"line": -1, "text": ""}
     return starts[-1]
+
+
+ORIGIN = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
+
+
+def origin_of(tree: str) -> str:
+    """作業の木の origin の owner/repo（小文字）。読めなければ空。"""
+    try:
+        url = subprocess.run(["git", "-C", tree, "remote", "get-url", "origin"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    m = ORIGIN.search(url)
+    return f"{m.group(1)}/{m.group(2)}".lower() if m else ""
+
+
+def policy_for(repo: str, cwd: str):
+    """そのリポジトリの方針 (ファイル, 中身の dict) か None。今の作業の木の origin が同じならその木、違えば親の直下の clone を見る。
+    壊れた JSON は ValueError で返し、呼ぶ側が今までどおりにする（フックの不具合で作業を止めない）。"""
+    want = repo.lower()
+    if not want or not cwd or not os.path.isdir(cwd):
+        return None
+    trees = [cwd] if origin_of(cwd) == want else []
+    if not trees:
+        parent = os.path.dirname(os.path.abspath(cwd))
+        try:
+            names = sorted(os.listdir(parent))
+        except OSError:
+            names = []
+        trees = [p for p in (os.path.join(parent, n) for n in names)
+                 if os.path.isdir(os.path.join(p, ".claude", "policy")) and origin_of(p) == want][:1]
+    for t in trees:
+        d = os.path.join(t, ".claude", "policy")
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if name.endswith(".json"):
+                f = os.path.join(d, name)
+                with open(f, encoding="utf-8") as fh:
+                    data = json.load(fh)  # 壊れていれば ValueError
+                if isinstance(data, dict):
+                    return f, data
+    return None
+
+
+def needs_human(policy: dict) -> bool:
+    return policy.get("auto_merge") is False or policy.get("human_review_required") is True
+
+
+MERGE_WORD = re.compile(r"マージ|merge", re.I)
+
+
+def human_said_merge(state: dict, pr_number: int) -> bool:
+    """最後の人の発言に、その PR の番号とマージの語があるか。通知・差し戻し・ツールの結果は人の発言に数えない。"""
+    text = human_turn(state)["text"]
+    return bool(MERGE_WORD.search(text) and re.search(rf"(?<!\d)#?{pr_number}(?!\d)", text))
 
 
 def current_turn(state: dict) -> dict:

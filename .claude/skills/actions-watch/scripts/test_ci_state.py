@@ -383,5 +383,66 @@ class Prompt(unittest.TestCase):
         self.assertEqual(self.ask("普通の一言"), "")
 
 
+class Policy(unittest.TestCase):
+    """B-015: 方針で人の返事が要るリポジトリの PR は、gh api のマージでも、人の発言にその PR の番号とマージの語が無ければ止まる。
+    方針が無い・auto_merge が true のときは、今までどおり Actions の判定だけで通る。"""
+
+    def tree(self, policy, same=True):
+        # 作業の木と、親のディレクトリの直下の clone。same なら作業の木の origin がそのリポジトリ
+        base = Path(tempfile.mkdtemp())
+        work, other = base / "work", base / "repo-clone"
+        for p, url in ((work, "https://github.com/Owner/Repo.git" if same else "https://github.com/Owner/Work.git"),
+                       (other, "https://github.com/owner/repo")):
+            p.mkdir()
+            subprocess.run(["git", "init", "-q", str(p)], check=True)
+            subprocess.run(["git", "-C", str(p), "remote", "add", "origin", url], check=True)
+        if policy is not None:
+            target = work if same else other
+            (target / ".claude" / "policy").mkdir(parents=True)
+            (target / ".claude" / "policy" / "p.json").write_text(policy if isinstance(policy, str) else json.dumps(policy), encoding="utf-8")
+        return str(work)
+
+    def pre(self, cwd, lines):
+        cmd = f"{MERGE} -f sha={SHA}"
+        return run_hook("ci_merge_gate.py", {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": cwd,
+                                             "transcript_path": write(lines + [bash("toolu_m", cmd)])})
+
+    def ok_actions(self, said):
+        return [user(said), user(event("check_suite.completed"))]
+
+    def test_review_required_blocks_without_a_human_reply(self):
+        for pol in ({"auto_merge": False}, {"auto_merge": True, "human_review_required": True}):
+            for same in (True, False):
+                code, out = self.pre(self.tree(pol, same), self.ok_actions("続けて"))
+                self.assertEqual(code, 2, (pol, same, out))
+                self.assertIn("PR #12", out)
+
+    def test_no_policy_or_auto_merge_passes_as_before(self):
+        for pol in (None, {"auto_merge": True, "human_review_required": False}):
+            code, out = self.pre(self.tree(pol), self.ok_actions("続けて"))
+            self.assertEqual(code, 0, out)
+
+    def test_human_reply_with_the_number_and_merge_passes(self):
+        code, out = self.pre(self.tree({"auto_merge": False}, False), self.ok_actions("PR #12 をマージして"))
+        self.assertEqual(code, 0, out)
+        code, out = self.pre(self.tree({"auto_merge": False}), self.ok_actions("#120 をマージして"))
+        self.assertEqual(code, 2, out)
+
+    def test_merge_in_notifications_or_hook_messages_is_not_a_human_reply(self):
+        lines = [user("続けて"), assistant("❓ PR #12 をマージしてよいですか"),
+                 user("Stop hook feedback: PR #12 のマージの ❓ を出す"), user(event("check_suite.completed"))]
+        code, out = self.pre(self.tree({"auto_merge": False}), lines)
+        self.assertEqual(code, 2, out)
+
+    def test_broken_policy_keeps_the_old_judgement(self):
+        code, out = self.pre(self.tree("{broken"), self.ok_actions("続けて"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("方針", out)
+
+    def test_policy_does_not_weaken_the_actions_check(self):
+        code, out = self.pre(self.tree({"auto_merge": False}), [user("PR #12 をマージして")])
+        self.assertEqual(code, 2, out)
+
+
 if __name__ == "__main__":
     unittest.main()
