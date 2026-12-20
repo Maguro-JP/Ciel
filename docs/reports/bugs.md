@@ -1285,3 +1285,15 @@
 - 直したコミット: d38f68c
 - 修正版:
 - 直した日:
+
+## B-102 user-terms の terms_learn.py --candidates が、人の発言ではない文（通知、フックの差し戻し、システムの知らせ）の語を、ユーザーの語として数える。候補の上位が、通知の文の英語の語（was、This、worker、process、restarted）になる
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2026-12-20 10:42
+- 知った所: 週 1 回の skill-upkeep（2026-W51）で動かした出力
+- Issue: #159
+- 症状: user-terms の terms_learn.py --candidates が、人の発言ではない文（通知、フックの差し戻し、システムの知らせ）の語を、ユーザーの語として数える。候補の上位が、通知の文の英語の語（was、This、worker、process、restarted）になる
+- 再現の手順: 通知や差し戻しの文が何回も入った会話の記録に、terms_learn.py --candidates を掛ける
+- 直したコミット:
+- 修正版:
+- 直した日:
