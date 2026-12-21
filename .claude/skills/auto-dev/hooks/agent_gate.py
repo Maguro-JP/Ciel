@@ -6,7 +6,8 @@
 文で書いただけでは、サイクルの途中でエージェントを立てずに親が自分で作業し、そのまま止まる。最後に機械で見る。
 
 見るのは、次が全部そろったとき。
-  1. リポジトリの根にマーカー .claude/quiet がある（auto-dev と long-dev がサイクルの始めに置き、全体を止めるときに外す）
+  1. リポジトリの根にマーカー .claude/quiet がある（auto-dev と long-dev がサイクルの始めに置き、全体を止めるときに外す）。
+     マーカーは追跡していないファイルで、コンテナが作り直されると消える。無くても、このターンを始めたのが long-dev・auto-dev を起動する一言なら見て、置き直す
   2. このターンを始めたのが、人の一言ではない物（エージェントの終わりの通知、予約の起動、ルーティンの通知）か、
      long-dev・auto-dev を起動する一言（ルーティンのプロンプトを含む）。人がほかの話をしたターンは見ない（ユーザーの一言が先）。
      人がほかの話をしたあとの、通知・wake・差し戻しで起きたターンも見ない（ユーザーが指示した作業の続き。directed で見分ける）
@@ -216,6 +217,25 @@ def squad_gate_blocks(d: dict, root: Path) -> bool:
     return r.returncode == 2
 
 
+def remark(root: Path) -> None:
+    """サイクルの印を置き直し、.git/info/exclude に足す（足さないと、追跡していないファイルとして残り、コミットに入る）。"""
+    try:
+        (root / MARKER).parent.mkdir(parents=True, exist_ok=True)
+        (root / MARKER).write_text("long-dev\n", encoding="utf-8")
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-path", "info/exclude"], capture_output=True, text=True, timeout=10)
+        if r.returncode != 0 or not r.stdout.strip():
+            return
+        ex = Path(r.stdout.strip())
+        ex = ex if ex.is_absolute() else root / ex
+        have = ex.read_text(encoding="utf-8", errors="replace") if ex.is_file() else ""
+        if str(MARKER) not in have.splitlines():
+            ex.parent.mkdir(parents=True, exist_ok=True)
+            with ex.open("a", encoding="utf-8") as fh:
+                fh.write(("" if not have or have.endswith("\n") else "\n") + str(MARKER) + "\n")
+    except (OSError, subprocess.SubprocessError):
+        return
+
+
 def main() -> int:
     if os.environ.get("AGENT_GATE_OFF") == "1":
         return 0
@@ -227,8 +247,9 @@ def main() -> int:
         return 0
     path = d.get("transcript_path")
     root = Path.cwd()
-    if d.get("stop_hook_active") or not path or not os.path.isfile(path) or not (root / MARKER).is_file():
+    if d.get("stop_hook_active") or not path or not os.path.isfile(path):
         return 0
+    marked = (root / MARKER).is_file()
     try:
         st = scan(path)
     except OSError:
@@ -238,10 +259,16 @@ def main() -> int:
         return 0
     if st["directed"]:
         return 0  # 人がほかの話をしたターンと、その続き（通知で起きたターン）。ユーザーの一言が先
+    # 印（追跡していないファイル）は、コンテナが作り直されると消える。印が無くても、このターンを始めたのが long-dev・auto-dev を起動する一言
+    # （ルーティンの文を含む）なら、サイクルの中として見る。印だけに頼ると、作り直されたあとのサイクルでは、止まらせないフックが外れたままになる
+    if not marked and not CYCLE.search(start["text"][:2000]):
+        return 0
     last = d.get("last_assistant_message")
     said = "\n".join(st["said"]) + "\n" + (last if isinstance(last, str) else "")
     if STOPPED.search(said):
         return 0
+    if not marked:
+        remark(root)  # 止めたサイクル（上の ❌ auto-dev 停止）には、置き直さない
     reasons = " ".join(ESCAPE.findall(said))
     try:
         max_hours = max(0.1, float(os.environ.get("AGENT_GATE_MAX_HOURS", "6")))
