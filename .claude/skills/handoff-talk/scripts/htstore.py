@@ -746,6 +746,8 @@ def push(root, timeout: float = NET_SECONDS + 10):
 
 def publish(root, files: dict, message: str, do_push: bool = True, timeout: float = NET_SECONDS):
     """1 回の書き込み。(コミット, push できたか, 理由)。push できなくても、コミットは手元の参照に残る。"""
+    if read_only():  # 手元の参照にもコミットを作らない（作ると、あとの本物の書き込みと一緒に push される）
+        raise StoreError("読むだけの設定（HANDOFF_TALK_READ_ONLY=1）なので、置き場に書かない")
     with lock(root):
         if not tip(root):
             fetch(root, timeout, locked=True)  # リモートに既にあれば、その上に積む。無い・取れないなら、手元で最初のコミットを作る
@@ -862,6 +864,12 @@ def spawn(args: list, cwd) -> bool:
 
 def hook_off() -> bool:
     return os.environ.get("HANDOFF_TALK_OFF") == "1"
+
+
+def read_only() -> bool:
+    """検査や計測の道具が、本物のリポジトリでフックを動かすときの設定。読む側（一覧、知らせ）はそのまま動かし、置き場には書かない。
+    HOME を一時の場所に向けても、リポジトリのリモートへの書き込みは止まらない（作り物の名乗りの引き継ぎが、検査のたびに増えた）。"""
+    return os.environ.get("HANDOFF_TALK_READ_ONLY") == "1"
 
 
 def hook_event() -> dict:

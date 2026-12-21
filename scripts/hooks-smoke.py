@@ -66,7 +66,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
         # SKILL_SYNC_STALE_FETCH=0: 検査の中で、リモートに取りに行かせない（skill-sync の stale_branch.py）
-        env = dict(os.environ, HOME=d, DONE_CHECK_STATE=d, FOLLOW_INSTRUCTIONS_STATE=d, SKILL_SYNC_STALE_FETCH="0")
+        # HANDOFF_TALK_READ_ONLY=1: 検査の中で、本物の引き継ぎの置き場（リモート）に書かせない（handoff-talk）
+        env = dict(os.environ, HOME=d, DONE_CHECK_STATE=d, FOLLOW_INSTRUCTIONS_STATE=d, SKILL_SYNC_STALE_FETCH="0", HANDOFF_TALK_READ_ONLY="1")
         samples = inputs(tmp)
         for event, groups in hooks.items():
             for g in groups:
