@@ -174,17 +174,17 @@
 
 ## B-015 PR とマージを毎回ユーザーに聞く。方針（.claude/policy の auto_merge: true）を読まず、gh api の形の PR 作成とマージは検査の記録も見ない
 - 重さ: 重い
-- 状態: 修正中
+- 状態: 修正済み
 - 見つけた日: 2026-12-02 22:30
 - 知った所: ユーザーの報告（毎回マージを聞いてくる）
 - 症状: pr_gate.py は返事だけを見て方針を読まない。GitHub の MCP が使えなくなった後の唯一の経路の gh api の POST pulls と pulls/N/merge を、pr_gate.py も ci_merge_gate.py も見ない
 - 再現の手順: auto_merge が true のリポジトリで PR を作る前に pr_gate.py が ❓ への返事を求める。ルーティンのプロンプトと solo-pr-flow・actions-watch の文も、返事が無ければ PR を作らない形のまま
-- 直したコミット:
+- 直したコミット: 2b346b1
 - 修正版:
-- 直した日:
+- 直した日: 2026-12-21 20:51
 - 担当: 親のセッション（2026-12-02 22:51）
 - Issue: #112
-- 根拠: gh api の PR の作成とマージは、ci_merge_gate.py が方針と precheck の記録を見る形に直した（ed67b69、489061d）。残りは、pr_gate.py が方針を読まずに、gh pr と main への push の前に毎回 ❓ を求める所で、pr_gate.py の編集はツールの権限（auto モードの分類器）が止める
+- 根拠: pr_gate.py が、方針（.claude/policy）が人の返事を求めるときと、Release とタグのときだけ ❓ を見る形にした。gh api の経路は、ci_merge_gate.py が方針と precheck の記録を見る（ed67b69、489061d）。test_pr_gate.py に足した 2 件が、直す前のフックでは落ち、直したあとは 23 件が通る
 
 ## B-016 帳簿のひな形の見本が B-001 の番号を使い、写った帳簿に同じ番号が 2 つある
 - 重さ: 軽い
