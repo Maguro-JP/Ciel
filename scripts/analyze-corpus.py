@@ -58,6 +58,10 @@ for repo, label in SRC.items():
             extra_fm = sorted(k for k in fm if k not in ("name","description")),
         ))
 
+if not rows:
+    print("corpus が空です。先に ./scripts/collect-corpus.sh を実行してください。")
+    raise SystemExit(0)
+
 def med(xs): return st.median(xs) if xs else 0
 print(f"総数 {len(rows)}\n")
 

@@ -6,7 +6,7 @@
 #   install.sh <名前> /path/to/repo  そのリポジトリで使う（コミットが要る）
 #   install.sh --all <行き先>        全部置く
 #
-# 定期的な配布は Raphael（private）の workflow が週1回まとめて行う。
+# 定期的な配布は、配る側（private のリポジトリ）の workflow が週1回まとめて行う。
 # 各リポジトリに同期用の workflow は置かない。
 #
 # Claude Code が読むのは .claude/skills/ の下だけ。それ以外の場所に
@@ -19,8 +19,12 @@ SRC=".claude/skills"
 
 # 行き先は呼び出し元の cwd を基準に解決する。ここで cd した後に
 # 相対パスを使うと Ciel の中を指してしまう。
+# 引用符付きで渡された '~' はシェルが展開しないので、ここで $HOME に広げる。
+# 広げないと '~' という名前のディレクトリが作られ、効かない場所に置かれる。
 resolve() {
   case "$1" in
+    '~')   printf '%s' "$HOME" ;;
+    '~/'*) printf '%s/%s' "$HOME" "${1:2}" ;;
     /*|~*) printf '%s' "$1" ;;
     *)     printf '%s/%s' "$CALLER_PWD" "$1" ;;
   esac
@@ -59,7 +63,7 @@ for n in $names; do
   fi
   rm -rf "${target:?}/$n"
   cp -r "$SRC/$n" "$target/$n"
-  find "$target/$n" -name '*.py' -o -name '*.sh' | xargs -r chmod +x
+  find "$target/$n" -type f \( -name '*.py' -o -name '*.sh' \) -exec chmod +x {} +
   echo "置きました: $target/$n"
 done
 
@@ -70,5 +74,5 @@ case "$target" in
     echo "スマホや Web のセッションには引き継がれません。" ;;
   *)
     echo "コミットすると、そのリポジトリでどの環境からでも使えます。"
-    echo "  git -C ${dest%/} add .claude/skills && git -C ${dest%/} commit -m 'スキルを追加'" ;;
+    printf "  git -C %q add .claude/skills && git -C %q commit -m 'スキルを追加'\n" "${dest%/}" "${dest%/}" ;;
 esac

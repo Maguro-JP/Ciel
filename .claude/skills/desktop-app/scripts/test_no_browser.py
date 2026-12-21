@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,7 +18,12 @@ def run(tool: str, path: str, text: str) -> str:
     key = "content" if tool == "Write" else "new_string"
     r = subprocess.run([sys.executable, "-I", str(HOOK)], input=json.dumps({"tool_name": tool, "tool_input": {"file_path": path, key: text}}),
                        capture_output=True, text=True, env=env, check=True)
-    return r.stdout
+    if not r.stdout.strip():
+        return ""
+    # 素の標準出力は Claude に届かない。additionalContext の形で出ていることを、ここで見る（形が違えば KeyError で落ちる）
+    d = json.loads(r.stdout)
+    assert d["hookSpecificOutput"]["hookEventName"] == "PostToolUse", d
+    return d["hookSpecificOutput"]["additionalContext"]
 
 
 class NoBrowser(unittest.TestCase):
@@ -30,6 +36,16 @@ class NoBrowser(unittest.TestCase):
     def test_cli_under_app_is_flagged_but_tools_is_not(self):
         self.assertIn("CLI の入口", run("Write", "/r/app/cli.py", "p = argparse.ArgumentParser()\n"))
         self.assertEqual("", run("Write", "/r/tools/gen/demi.py", "p = argparse.ArgumentParser()\n"))
+
+    def test_file_outside_any_repository_is_silent(self):
+        # 一時の置き場のスクリプトは出す物ではない（B-054）。git の作業の木の中なら、これまで通り知らせる
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "app" / "launch.py"
+            p.parent.mkdir()
+            p.write_text("webbrowser.open(url)\n", encoding="utf-8")
+            self.assertEqual("", run("Write", str(p), "webbrowser.open(url)\n"))
+            subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+            self.assertIn("ブラウザ起動", run("Write", str(p), "webbrowser.open(url)\n"))
 
     def test_plain_edit_is_silent(self):
         self.assertEqual("", run("Edit", "/r/app/server/main.py", "def health():\n    return {'ok': True}\n"))

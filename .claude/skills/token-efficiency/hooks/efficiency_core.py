@@ -41,11 +41,21 @@ DEPTH_REQUEST = re.compile(
     # German
     r"|ausführlich|detailliert|gründlich|erschöpfend|schritt\s+für\s+schritt"
     # Chinese / Japanese / Korean
-    r"|详细|詳細|全面|深入|逐步|一步一步"
-    r"|詳しく|徹底的|網羅|くわしく"
+    r"|详细|全面|深入|逐步|一步一步"
+    # 日本語は語の区切りが無いので、深さをはっきり頼む言い方だけを拾う。
+    # 「詳しくなくていい」「詳細は不要」のような打ち消しの文は、先読みで外す。
+    r"|(?:詳しく|くわしく|詳細に|徹底的|網羅的|[一1]つずつ説明|ステップごと|深掘り|全部説明)"
+    r"(?![^。、！？\n]{0,4}(?:ない|なくて|不要))"
     r"|자세히|상세|철저히|단계별",
     re.IGNORECASE,
 )
+
+# 人の一言ではない文（通知、担当の報告、フックの差し戻し）。中に「詳しく」などがあっても深さの依頼にしない。
+# 形は auto-dev の agent_gate.py と do_gate.py の NOT_HUMAN と同じに、system-reminder と他のセッションからの文を足した
+# （ほかのスキルの部品は import しない。スキルを単体で配るため）。
+NOT_HUMAN = re.compile(r"^\s*(?:Stop hook feedback|\[SYSTEM NOTIFICATION|<task-notification>|<wake\b|<event\b|<system-reminder"
+                       r"|<local-command|<command-(?:name|message)>|\[Request interrupted|This session is being continued"
+                       r"|Another Claude session sent a message)")
 
 DEPTH_OVERRIDE = (
     "ユーザーが詳しさを求めている。トークン節約の歯止めが効く場面で、頼まれた分は全部書く。"
@@ -54,7 +64,7 @@ DEPTH_OVERRIDE = (
 
 FALLBACK_CORE = (
     "トークン節約の決まり: 結論から。前置きと締めの要約を書かない。読む前に探し、ファイルは要る範囲だけ読む。"
-    "独立したツール呼び出しは同時に出す。成功したツールを信じて読み直さない。出力は file:line で指し、貼り直さない。"
+    "独立したツール呼び出しは同時に出す。ツールの成否は結果で信じ、自分が書いた中身は差分を 1 回だけ読む。出力は file:line で指し、貼り直さない。"
     "正しさ、要る注意書き、検証の実行は、短さと引き換えにしない。"
 )
 
@@ -72,7 +82,7 @@ def main() -> None:
 
     event = _state.read_event()
     session_id = event.get("session_id", "unknown")
-    prompt = event.get("user_input", "") or ""
+    prompt = event.get("prompt", "") or ""
 
     state = _state.load(session_id)
     state["turn"] = int(state.get("turn", 0)) + 1
@@ -87,7 +97,7 @@ def main() -> None:
     except ValueError:
         refresh = 10
 
-    if DEPTH_REQUEST.search(prompt):
+    if not (NOT_HUMAN.match(prompt) or "<task-notification>" in prompt[:600]) and DEPTH_REQUEST.search(prompt):
         text = DEPTH_OVERRIDE
     elif turn == 1 or turn % refresh == 0:
         text = _read("CORE.md", FALLBACK_CORE)
@@ -100,6 +110,6 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        pass  # a hook must never break the session
+    except Exception:  # フックは会話を止めない。何が起きたかは捨てずに残す
+        _state.note_crash("efficiency_core")
     sys.exit(0)

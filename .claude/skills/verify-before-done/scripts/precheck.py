@@ -5,10 +5,18 @@
 HEAD ごとの結果を ~/.claude/state/pr-gate/<repo>.json に残す。pr_gate.py（PreToolUse）がこの記録を見て、
 通っていない HEAD の PR の作成と main への push を止める。
 
-動かすもの（あるものだけ）: コミットメッセージの ID・URL・メールの検査、git diff --check、./scripts/validate.sh、.claude/skills/*/scripts/test_*.py、pytest、
-ja-proofread・content-audit・secret-leak-check・user-terms の差分（base から。user-terms は注意で、落とさない）、npm test（package.json に test があり node_modules があるとき）。
+動かすもの（あるものだけ）: コミットメッセージの ID・URL・メールの検査、git diff --check、
+CI と同じ lint（ci_lint.py。.github/workflows の run にある ruff check・eslint・npm run lint などを同じ引数で流し、分かれ目から増えた指摘で落とす。
+ツールが無ければ「飛ばした」と出し、通ったことにしない）、./scripts/validate.sh、
+テストのファイル（scripts/run-tests.py があれば、CI と同じ集まり。無ければ .claude/skills/*/scripts/test_*.py）、
+.claude/hooks/test.sh（リポジトリ自身のテストの台本。無ければ pytest）、
+ja-proofread・content-audit・secret-leak-check・user-terms・ui-design・readme・knowledge の差分（base との分かれ目から。user-terms と ui-design と readme と knowledge は注意で、落とさない）、
+code-check の crash・vuln・info の差分（バグやクラッシュ・不具合や脆弱性・情報の扱いや漏洩。重大で落とす）、
+no-fake の fake_scan の差分（見せかけの形、握りつぶし、弱めた検査、消したテスト。重大で落とし、注意は数だけ出す）、
+バグの帳簿で状態が進んだ節の Issue を閉じる行（auto-dev の issues.py fixes --check。コミットメッセージに `Fixes #N` が無ければ注意で、落とさない）、
+npm test（package.json に test があり node_modules があるとき）。
 
-使い方: precheck.py [--base <ref>]   base の既定は origin のデフォルトブランチ
+使い方: precheck.py [--base <ref>]   base の既定は origin のデフォルトブランチ。差分の検査は、base との分かれ目（git merge-base）から後だけを見る
 環境変数: PR_GATE_STATE=dir  記録の保存先（既定は ~/.claude/state/pr-gate）
 """
 
@@ -24,7 +32,7 @@ from pathlib import Path
 
 def sh(cmd, timeout=900):
     try:
-        r = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout)  # code-check: ignore 固定の文字列（ユーザーの入力は入らない）
         return r.returncode, (r.stdout + r.stderr).strip()
     except subprocess.TimeoutExpired:
         return 124, "timeout"
@@ -46,6 +54,14 @@ def default_base() -> str:
     return "HEAD~1"
 
 
+def fork_point(base: str) -> str:
+    """base との分かれ目（git merge-base）。分かれ目が取れなければ base のまま。
+    差分の検査に base の先頭を渡すと、base が進んだ分（他人が直した行）が「足した行」として出て、
+    触っていない行の重大で落ちる（配布のブランチが base より古いときに起きた）。分かれ目から後だけを見せる。"""
+    code, out = sh(["git", "merge-base", base, "HEAD"])
+    return out.strip() if code == 0 and re.fullmatch(r"[0-9a-f]{40,64}", out.strip()) else base
+
+
 def pass_by_text(name: str, code: int, out: str) -> bool:
     if name == "proofread":
         # 注意（訳語、強調の記号、読点）は直す目安で、出す前に止める理由にはしない。重大（文字の混入、英語の出だし）だけで判定する
@@ -54,7 +70,34 @@ def pass_by_text(name: str, code: int, out: str) -> bool:
         return bool(re.search(r"重大 0 / 注意 0", out))
     if name == "secret-leak-check":
         return "検出なし" in out
+    if name == "pytest":
+        # 5 は「集めたテストが 0 件」。tests/ に Python 以外のテストしか無いリポジトリで出る。落ちたのではない
+        return code in (0, 5)
     return code == 0
+
+
+def steps_for_tests() -> list:
+    """テストのファイルを 1 本ずつ動かす段。CI がテストを動かす scripts/run-tests.py があれば、それが並べる集まりと同じにする。
+    食い違うと、手元の precheck は通るのに、PR の CI がテストで落ちる（スキルの外に置いたテストを、手元では動かしていなかった）。
+    無いリポジトリ（スキルを配った先）では、スキルのテストだけを動かす。そのリポジトリ自身のテストは、test.sh か pytest の段が決める。"""
+    runner = Path("scripts/run-tests.py")
+    names = None
+    if runner.exists() and "--list" in runner.read_text(encoding="utf-8", errors="replace"):
+        cmd = [sys.executable, str(runner), "--list"]
+        code, out = sh(cmd)
+        if code != 0:
+            return [("tests", cmd)]  # 並べられないのは、通ったのではない。この段が落ちて、理由を出す
+        listed = out.splitlines()
+        if listed and all(Path(n).name.startswith("test_") and n.endswith(".py") and Path(n).is_file() for n in listed):
+            names = listed
+    if names is None:
+        names = sorted(glob.glob(".claude/skills/*/scripts/test_*.py"))
+    steps = []
+    for t in names:
+        parts = t.split("/")
+        in_skill = len(parts) == 5 and parts[:2] == [".claude", "skills"] and parts[3] == "scripts"
+        steps.append((parts[2] + "/" + parts[4] if in_skill else t, [sys.executable, "-I", t]))
+    return steps
 
 
 def main() -> int:
@@ -64,20 +107,52 @@ def main() -> int:
     code, sha = sh(["git", "rev-parse", "HEAD"])
     if code != 0:
         print("git のリポジトリではない"); return 1
-    steps = [("git diff --check", f"git diff --check {base}")]
+    since = fork_point(base)  # 差分の検査には、base の先頭ではなく、分かれ目を渡す
+    steps = [("git diff --check", f"git diff --check {since}")]
+    ci_lint = Path(__file__).resolve().parent / "ci_lint.py"
+    if ci_lint.exists():
+        # CI が流している lint を同じ引数で流す。流さないと、手元の precheck は通るのに PR の CI が落ちる（B-026）。
+        # 分かれ目から増えた指摘だけで落とすので、main がもともと赤くても進める。lint は速いので前に置く
+        steps.append(("lint", [sys.executable, str(ci_lint), "--diff", since]))
     if Path("scripts/validate.sh").exists():
         steps.append(("validate", "./scripts/validate.sh"))
-    for t in sorted(glob.glob(".claude/skills/*/scripts/test_*.py")):
-        steps.append((t.split("/")[2] + "/" + Path(t).name, f"{sys.executable} -I {t}"))
+    steps += steps_for_tests()
     has_pytest = sh([sys.executable, "-c", "import pytest"])[0] == 0
-    if has_pytest and (Path("tests").is_dir() or Path("pytest.ini").exists()):
+    if Path(".claude/hooks/test.sh").exists():
+        # repo-bootstrap が置いた、そのリポジトリ自身のテストの台本。何をどう流すか（部品が無ければ飛ばす、など）はここが決める。
+        # 素の pytest を全体に当てると、台本が飛ばす試験まで集めて、環境に無い依存で落ちる
+        steps.append(("test.sh", "echo '{}' | bash .claude/hooks/test.sh"))
+    elif has_pytest and (Path("tests").is_dir() or Path("pytest.ini").exists()):
         steps.append(("pytest", f"{sys.executable} -m pytest -q -x"))
     for name, path in (("proofread", ".claude/skills/ja-proofread/scripts/proofread.py"),
                        ("content-audit", ".claude/skills/content-audit/scripts/audit.py"),
                        ("secret-leak-check", ".claude/skills/secret-leak-check/scripts/scan.py"),
-                       ("user-terms", ".claude/skills/user-terms/scripts/terms.py")):
+                       ("user-terms", ".claude/skills/user-terms/scripts/terms.py"),
+                       ("ui-design", ".claude/skills/ui-design/scripts/ui_check.py"),
+                       ("readme", ".claude/skills/readme-showcase/scripts/readme_check.py"),
+                       ("knowledge", ".claude/skills/research-to-tech/scripts/knowledge.py")):
         if Path(path).exists():
-            steps.append((name, f"{sys.executable} {path} --diff {base}"))
+            steps.append((name, f"{sys.executable} {path} --diff {since}"))
+    # code-check の 3 本（バグやクラッシュ・不具合や脆弱性・情報の扱いや漏洩）。重大で NG。テストは上で流すので crash は --no-tests
+    for name, path, extra in (("crash", ".claude/skills/code-check/scripts/crash_check.py", " --no-tests"),
+                              ("vuln", ".claude/skills/code-check/scripts/vuln_scan.py", ""),
+                              ("info", ".claude/skills/code-check/scripts/info_scan.py", "")):
+        if Path(path).exists():
+            steps.append((name, f"{sys.executable} {path} --diff {since}{extra}"))
+    # no-fake の差分の検査（見せかけの形、握りつぶし、弱めた検査、消したテスト）。重大で NG。注意は、最後の行に数だけ出る
+    if Path(".claude/skills/no-fake/scripts/fake_scan.py").exists():
+        steps.append(("no-fake", f"{sys.executable} .claude/skills/no-fake/scripts/fake_scan.py . --diff {since}"))
+    # 変わった試験を疑う（何を確かめる試験かが書いてあるか、確かめる文があるか、本物の HOME や今の時刻に寄っていないか）。注意で、落とさない
+    if Path(".claude/skills/no-fake/scripts/tests_doubt.py").exists():
+        steps.append(("test-doubt", f"{sys.executable} .claude/skills/no-fake/scripts/tests_doubt.py . --diff {since}"))
+    # 帳簿の確認待ちのうち、直しがこの PR（今の HEAD）に入っている件。確認待ちのまま main に入れると、直っている件が直っていないように
+    # 見え続ける（担当のブランチのコミットを書いた件は、squash のあと settle でも確かめられない）。NG。main に入り済みの遅れは出さない
+    if Path(".claude/skills/bug-first/scripts/bugs.py").exists() and Path("docs/reports/bugs.md").exists():
+        steps.append(("ledger", f"{sys.executable} .claude/skills/bug-first/scripts/bugs.py --pending"))
+    # 帳簿（docs/reports/bugs.md）で状態が確認待ちか修正済みに進んだ節に Issue の番号があるのに、コミットメッセージに Fixes #N が無いときの知らせ。
+    # 注意で、落とさない。PR の本文に書く道もあり、PR を作る前のここからは本文が見えない
+    if Path(".claude/skills/auto-dev/scripts/issues.py").exists() and Path("docs/reports/bugs.md").exists():
+        steps.append(("fixes", f"{sys.executable} .claude/skills/auto-dev/scripts/issues.py fixes --check --base {since}"))
     if Path("package.json").exists() and Path("node_modules").is_dir():
         try:
             if "test" in json.loads(Path("package.json").read_text(encoding="utf-8")).get("scripts", {}):
