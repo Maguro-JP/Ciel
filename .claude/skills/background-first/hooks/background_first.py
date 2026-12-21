@@ -5,6 +5,7 @@
 - Bash で長いコマンド（precheck、validate、テスト一式、npm や pip、clone、scan、ビルド、配布）を run_in_background 無しで呼んだら止める（exit 2）。
   裏で動かし、出力はファイルに書く。終わると通知が来るので、待つ間は sleep も polling もしない
 - このターンのツール呼び出しが 12 回を超えるごとに、残りを裏（run_in_background、subagent）に出して 🔵 で終えるよう知らせる（additionalContext）。
+  自律のサイクル（印 .claude/quiet がある、通知やルーティンの文で始まったターン）では知らせない。待っている人がいないのに終えさせると、サイクルが止まる。
   24 回からは、独立した残りを子のセッションに分ける（fanout.py plan）よう知らせる
 
 環境変数:
@@ -79,8 +80,8 @@ def long_segments(cmd: str):
     return out
 
 
-def calls_this_turn(path: str, tail_bytes: int = 400_000) -> int:
-    """transcript の末尾から、最後の人の発言より後のツール呼び出しの数。"""
+def turn_of(path: str, tail_bytes: int = 400_000) -> tuple:
+    """transcript の末尾から、(最後の発言より後のツール呼び出しの数, このターンを始めた発言の文)。"""
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -88,7 +89,7 @@ def calls_this_turn(path: str, tail_bytes: int = 400_000) -> int:
             f.seek(max(0, size - tail_bytes))
             lines = f.read().decode("utf-8", errors="replace").splitlines()
     except OSError:
-        return 0
+        return 0, ""
     n = 0
     for line in reversed(lines):
         try:
@@ -98,10 +99,27 @@ def calls_this_turn(path: str, tail_bytes: int = 400_000) -> int:
         c = e.get("message", {}).get("content", [])
         if e.get("type") == "user":
             if isinstance(c, str) or not any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c):
-                break
+                text = c if isinstance(c, str) else "\n".join(str(x.get("text", "")) for x in c if isinstance(x, dict) and x.get("type") == "text")
+                return n, text
         elif e.get("type") == "assistant" and not isinstance(c, str):
             n += sum(1 for x in c if isinstance(x, dict) and x.get("type") == "tool_use")
-    return n
+    return n, ""
+
+
+def calls_this_turn(path: str, tail_bytes: int = 400_000) -> int:
+    """transcript の末尾から、最後の人の発言より後のツール呼び出しの数。"""
+    return turn_of(path, tail_bytes)[0]
+
+
+# 待っている人がいないターン: 通知・予約・差し戻しで始まったターンと、long-dev・auto-dev を起動する一言（ルーティンの文を含む）で始まったターン
+NO_ONE_WAITS = re.compile(r"^\s*(?:Stop hook feedback|<task-notification>|<wake\b|<event\b|<system-reminder>|\[SYSTEM NOTIFICATION)"
+                          r"|の long-dev。|(?:^|\s)/(?:auto-dev|long-dev)\b|(?:auto-dev|long-dev)\s*(?:[LE]=|PR=|を(?:回|使|起動|続|再開))")
+
+
+def autonomous(start_text: str, cwd: str) -> bool:
+    """自律のサイクルの中か。印（.claude/quiet）があるか、このターンを始めたのが人の一言ではない。
+    待っている人がいないのに、回数でターンを終えさせると、long-dev と auto-dev のサイクルが 12 回ごとに止まる。"""
+    return os.path.isfile(os.path.join(cwd or ".", ".claude", "quiet")) or bool(NO_ONE_WAITS.search(start_text or ""))
 
 
 def main() -> int:
@@ -124,8 +142,8 @@ def main() -> int:
         every = 12
     path = d.get("transcript_path")
     if path and os.path.isfile(path):
-        n = calls_this_turn(path)
-        if n and n % every == 0:
+        n, start = turn_of(path)
+        if n and n % every == 0 and not autonomous(start, str(d.get("cwd") or os.getcwd())):
             # 2 回目からは、裏に出すだけでなく分ける。長いターンを 1 本で進めるのが、開発の遅さの元
             how = ("独立した残りは子のセッションに分ける（feedback-session の fanout.py plan）。難易度でモデルを選ぶ。分けたら 🔵 1 行で終える" if n >= every * 2
                    else "残りは裏（run_in_background、Agent の run_in_background、子のセッション）に出し、🔵 1 行で終える")

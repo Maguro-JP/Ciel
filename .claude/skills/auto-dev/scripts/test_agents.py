@@ -101,7 +101,22 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.gate([human(ROUTINE), finished(9), human("README の誤字を直して"), say("★ 直しました")])[0], 0)
         self.assertEqual(self.gate([human("/auto-dev E=1d"), say("★ 始めました")])[0], 2)
         (self.root / ".claude" / "quiet").unlink()
-        self.assertEqual(self.gate([human(ROUTINE), say("★")])[0], 0)
+        self.assertEqual(self.gate([human("README の誤字を直して"), say("★")])[0], 0)
+
+    def test_marker_lost_with_the_container_is_put_back_by_the_launch_prompt(self):
+        # コンテナが作り直されると、印（追跡していないファイル）が消える。ルーティンの文で始まったターンは、印が無くてもサイクルとして見て、印を置き直す。
+        # 印だけに頼ると、作り直されたあとのサイクルでは、エージェントを立てずに終えても差し戻されない
+        mark = self.root / ".claude" / "quiet"
+        mark.unlink()
+        code, err = self.gate([human(ROUTINE), say("★ 始めました")])
+        self.assertEqual(code, 2)
+        self.assertIn("0 本", err)
+        self.assertTrue(mark.is_file())
+        mark.unlink()
+        self.assertEqual(self.gate([human(ROUTINE), finished(9), human("README の誤字を直して"), say("★ 直しました")])[0], 0)  # 人のほかの話は見ない
+        self.assertFalse(mark.exists())
+        self.assertEqual(self.gate([human(ROUTINE), say("❌ auto-dev 停止: ユーザーが止めた")])[0], 0)  # 止めたサイクルには、印を置き直さない
+        self.assertFalse(mark.exists())
 
     def test_turns_that_continue_what_the_user_asked_pass(self):
         # ユーザーの指示から続く作業は、通知で起きたターンでも見ない（ユーザーの一言が先）

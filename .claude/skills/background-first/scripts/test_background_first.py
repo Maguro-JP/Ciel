@@ -16,13 +16,15 @@ from background_first import calls_this_turn, long_segments  # noqa: E402
 HOOK = HERE.parent / "hooks" / "background_first.py"
 
 
-def run(tool, inp, transcript=None, env_extra=None):
+def run(tool, inp, transcript=None, env_extra=None, cwd=None):
     env = dict(os.environ)
     env.pop("BACKGROUND_FIRST_OFF", None)
     env.update(env_extra or {})
     d = {"tool_name": tool, "tool_input": inp}
     if transcript:
         d["transcript_path"] = transcript
+    if cwd:
+        d["cwd"] = cwd  # 印（.claude/quiet）は cwd で見る。試験は一時の場所を渡して、動かしている場所の印に寄らない
     r = subprocess.run([sys.executable, "-I", str(HOOK)], input=json.dumps(d), capture_output=True, text=True, env=env)
     return r.returncode, r.stdout, r.stderr
 
@@ -84,19 +86,47 @@ class BackgroundFirst(unittest.TestCase):
             rows = [user("前のターン")] + [use(), result()] * 5 + [user("今のターン")] + [use(), result()] * 12
             t.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
             self.assertEqual(calls_this_turn(str(t)), 12)
-            code, out, _ = run("Read", {"file_path": "a.md"}, transcript=str(t))
+            code, out, _ = run("Read", {"file_path": "a.md"}, transcript=str(t), cwd=d)
             self.assertEqual(code, 0)
             self.assertIn("12 回", json.loads(out)["hookSpecificOutput"]["additionalContext"])
             rows.append(use())
             t.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
-            self.assertEqual(run("Read", {"file_path": "a.md"}, transcript=str(t))[1], "")  # 13 回目は黙る
+            self.assertEqual(run("Read", {"file_path": "a.md"}, transcript=str(t), cwd=d)[1], "")  # 13 回目は黙る
             rows += [result()] + [use(), result()] * 11
             t.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
-            text = json.loads(run("Read", {"file_path": "a.md"}, transcript=str(t))[1])["hookSpecificOutput"]["additionalContext"]
+            text = json.loads(run("Read", {"file_path": "a.md"}, transcript=str(t), cwd=d)[1])["hookSpecificOutput"]["additionalContext"]
             self.assertIn("24 回", text)  # 24 回からは、裏に出すだけでなく子のセッションに分ける
             self.assertIn("fanout.py plan", text)
             self.assertIn("難易度でモデル", text)
             self.assertNotIn("fanout", out)  # 12 回目は今までの文
+
+    def test_no_turn_count_reminder_when_no_one_waits(self):
+        # 自律のサイクルでは、待っている人がいない。回数でターンを終えさせると、long-dev と auto-dev のサイクルが 12 回ごとに止まる
+        def user(t):
+            return {"type": "user", "message": {"content": t}}
+
+        def use():
+            return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read", "input": {}}]}}
+
+        def result():
+            return {"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}
+
+        def write(t, start):
+            rows = [user(start)] + [use(), result()] * 12
+            t.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d) / "t.jsonl"
+            for start in ("<task-notification>\n<task-id>x</task-id>\n</task-notification>", "Owner/Repo の long-dev。毎日 07:00", "/auto-dev E=1d"):
+                with self.subTest(start=start):
+                    write(t, start)
+                    self.assertEqual(run("Read", {"file_path": "a.md"}, transcript=str(t), cwd=d)[1], "")
+            write(t, "画面を直して")
+            (Path(d) / ".claude").mkdir()
+            (Path(d) / ".claude" / "quiet").write_text("long-dev\n", encoding="utf-8")
+            self.assertEqual(run("Read", {"file_path": "a.md"}, transcript=str(t), cwd=d)[1], "")  # サイクルの印がある
+            (Path(d) / ".claude" / "quiet").unlink()
+            self.assertIn("12 回", run("Read", {"file_path": "a.md"}, transcript=str(t), cwd=d)[1])  # 人の一言で始まったターンは、今までどおり知らせる
 
 
 if __name__ == "__main__":
