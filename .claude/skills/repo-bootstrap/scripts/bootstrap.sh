@@ -71,6 +71,15 @@ else
   cp "$tpl/CLAUDE.md" "$dest/CLAUDE.md"; placed+=("CLAUDE.md")
 fi
 
+# --- push の手前のフック -------------------------------------------
+# handoff-talk は、専用のブランチ（claude/handoff-talk）に引き継ぎを push する。リポジトリの pre-push が、その push を止めると、
+# 引き継ぎがリモートに出ないまま続く（文書だけの push を止める pre-push で、10 日続いた）。在ることを、入れるときに知らせる
+prepush="$(cd "$dest" && git rev-parse --git-path hooks/pre-push 2>/dev/null)" || prepush=""
+case "$prepush" in /*|"") ;; *) prepush="$dest/$prepush" ;; esac
+if [ -f "$prepush" ] || [ -f "$dest/.husky/pre-push" ] || [ -f "$dest/.githooks/pre-push" ]; then
+  notes+=("pre-push のフックがある。handoff-talk が専用のブランチ（claude/handoff-talk）に出す push を止めると、引き継ぎがリモートに出ない。止められたときは「リポジトリの pre-push が止めた」と原因が出るので、専用のブランチだけを押すときは通す形に直す")
+fi
+
 # --- フック ---------------------------------------------------------
 mkdir -p "$dest/.claude/hooks"
 write_hook() {  # $1=ファイル名 $2=見出し $3...=コマンド

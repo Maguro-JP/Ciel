@@ -1582,3 +1582,42 @@
 - 修正版:
 - 直した日: 2026-12-26 00:51
 - 根拠: test_vuln_scan.py の test_a_long_line_ends_in_seconds は、直す前の版で 30 秒で終わらず、直した版で通る
+
+## B-124 squad.py が担当に渡す検査の基が HEAD で、担当がコミットしたあとに動かすと、差分が空になって何も見ない
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 01:03
+- 知った所:
+- Issue: #183
+- 症状: squad.py が担当に渡す検査の基が HEAD で、担当がコミットしたあとに動かすと、差分が空になって何も見ない
+- 再現の手順: HEAD から切る件で squad.py --prompts を出すと、検査が code_check.py --diff HEAD と書かれる。コミットのあとに fake_scan.py --diff HEAD を動かすと、重大の形があっても「検出なし」と出る
+- 直したコミット: 79166cc
+- 修正版:
+- 直した日: 2026-12-26 01:03
+- 根拠: test_squad.py の test_prompt_names_the_checks_the_repo_has_with_a_base_that_survives_a_commit が、直す前の squad.py で落ち、直した版で通る（23 本 OK）。一時のリポジトリで、コミットのあとの fake_scan.py --diff HEAD が「検出なし」、--diff HEAD~1 が重大 2 と出ることを見た
+
+## B-125 bootstrap.sh が、package.json に Python の試験の動かし方（test:py）が決めてあっても、tests/ を見て pytest と推定する
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 01:03
+- 知った所:
+- Issue: #184
+- 症状: bootstrap.sh が、package.json に Python の試験の動かし方（test:py）が決めてあっても、tests/ を見て pytest と推定する
+- 再現の手順: scripts に test と test:py があり、tests/ のあるリポジトリに bootstrap.sh を掛けると、test.sh に python3 -m pytest -q が入る。pytest の入っていない環境では、止まる前のテストが毎回落ちる
+- 直したコミット: 79166cc
+- 修正版:
+- 直した日: 2026-12-26 01:03
+- 根拠: test_bootstrap.py の InferredTests 2 本が、直す前の bootstrap.sh で落ち（test:py、test:python）、直した版で通る（6 本 OK）。scripts に何も決めていないリポジトリでは、今までどおり pytest と推定する
+
+## B-126 上限のフック（limit_gate.py）が、エージェントの報告に引用された、ほかのセッションの古い知らせを、このセッションの上限と読んで rejected と覚える
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 01:10
+- 知った所:
+- Issue: #185
+- 症状: 上限のフック（limit_gate.py）が、エージェントの報告に引用された、ほかのセッションの古い知らせを、このセッションの上限と読んで rejected と覚える
+- 再現の手順: ほかのセッションの status_detail（You've hit your weekly limit · resets 3pm (UTC)）を引用したエージェントの報告で始まるターンで、UserPromptSubmit のフックが「上限: rejected」を出し、自律のサイクルの Agent と create_session を 1 時間止める。get_session の rate_limit_info は allowed だった
+- 直したコミット: 30d9ce1
+- 修正版:
+- 直した日: 2026-12-26 01:11
+- 根拠: test_checkpoint.py の test_a_quoted_notice_of_another_session_is_not_this_sessions_limit が、直す前の limit_gate.py で 3 件落ち（報告の中の引用、終わったエージェントの結果、人が写した文）、直した版で通る（12 本 OK）。落ちた担当の知らせ、報告のあとの知らせ、機械の印のある行は、今までどおり rejected と覚える

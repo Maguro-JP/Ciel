@@ -116,8 +116,9 @@ class InferredTests(unittest.TestCase):
 class RulesSectionNote(unittest.TestCase):
     NOTE = "CLAUDE.md に「## ユーザーの決めたこと」の節が無い"
 
-    def place(self, claude_md):
-        """CLAUDE.md（None なら無し）のあるリポジトリに土台を置き、「手でやること」から後ろと、置いたあとの CLAUDE.md を返す。"""
+    def place(self, claude_md, prepare=None):
+        """CLAUDE.md（None なら無し）のあるリポジトリに土台を置き、「手でやること」から後ろと、置いたあとの CLAUDE.md を返す。
+        prepare は、土台を置く前に、リポジトリに手を入れる関数（repo を受け取る）。"""
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
             env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -125,6 +126,8 @@ class RulesSectionNote(unittest.TestCase):
             subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True, env=env)
             if claude_md is not None:
                 (repo / "CLAUDE.md").write_bytes(claude_md.encode("utf-8"))
+            if prepare:
+                prepare(repo)
             # 外に出ない（GeneratedTestHook と同じ）
             (tmp / "bin").mkdir()
             (tmp / "bin" / "gh").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
@@ -135,6 +138,40 @@ class RulesSectionNote(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("手でやること:", r.stdout)
             return r.stdout.split("手でやること:", 1)[1], (repo / "CLAUDE.md").read_bytes().decode("utf-8")
+
+    PRE_PUSH = "pre-push のフックがある"
+
+    @staticmethod
+    def hook_at(rel, hooks_path=""):
+        """リポジトリの rel に pre-push を置く関数を返す。hooks_path があれば core.hooksPath に書く。"""
+        def prepare(repo):
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            if hooks_path:
+                subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", hooks_path], check=True)
+        return prepare
+
+    def test_tells_when_the_repo_has_a_pre_push_hook(self):
+        # 専用のブランチへの push を pre-push が止めるリポジトリで、引き継ぎが出ないまま続いた。在ることを、入れるときに知らせる
+        for name, prepare in {
+            "既定の場所": self.hook_at(".git/hooks/pre-push"),
+            "core.hooksPath の先": self.hook_at("tools/hooks/pre-push", "tools/hooks"),
+            "husky（まだ core.hooksPath が無い）": self.hook_at(".husky/pre-push"),
+            ".githooks（まだ core.hooksPath が無い）": self.hook_at(".githooks/pre-push"),
+        }.items():
+            with self.subTest(name):
+                notes, _ = self.place(None, prepare)
+                self.assertEqual(notes.count(self.PRE_PUSH), 1, notes)
+                self.assertIn("claude/handoff-talk", notes)
+
+    def test_stays_quiet_without_a_pre_push_hook(self):
+        for name, prepare in {
+            "フックが無い（見本の pre-push.sample だけ）": None,
+            "ほかのフックだけ": self.hook_at(".git/hooks/pre-commit"),
+            "core.hooksPath の先に pre-push が無い": self.hook_at("tools/hooks/pre-commit", "tools/hooks"),
+        }.items():
+            with self.subTest(name):
+                self.assertNotIn(self.PRE_PUSH, self.place(None, prepare)[0])
 
     def test_tells_when_the_existing_claude_md_has_no_section(self):
         # rules_sync.py が節と読まない形。どれも決まりが写らないので、知らせる
