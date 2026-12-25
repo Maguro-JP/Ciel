@@ -1417,3 +1417,220 @@
 - 直したコミット: 2b349f3
 - 修正版:
 - 直した日: 2026-12-21 21:16
+
+## B-112 ルーティンの文が、通知を読むツール（ReadNotifications）の結果として届くと、サイクルを見分けるフック（agent_gate.py の scan）が起動と見ない。人がほかの一言を打ったあとのルーティンのサイクルは、ずっと「ユーザーが指示した作業の続き」と見られ、agent_gate.py・issue_gate.py・limit_gate.py が効かない
+- 重さ: 重い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:18
+- 知った所: skill-upkeep の観察（このセッションの会話の記録。ルーティンの起動は queued-remote-notifications の知らせで、文は ReadNotifications の結果にあった）
+- Issue: #171
+- 症状: 「の long-dev（毎日 1 回）。」のように、括弧の付いた始まりの文も、起動の形（CYCLE）に当たらない。動いているルーティン 7 本のうち 5 本がこの形
+- 再現の手順: 人の一言（サイクルの起動ではない物）のあとに、通知の知らせと ReadNotifications の結果（ルーティンの文）を置いた記録で、エージェント 0 本のままターンを終える（test_agents.py）
+- 直したコミット: d62ad26
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 親（2026-12-26 00:24）
+- 根拠: test_agents.py は 15 件 OK。足した 3 件は、直す前の agent_gate.py で落ちる。実物の会話の記録で、scan がルーティンの起動を区切りとして読む
+
+## B-113 予算のフック（agent_budget.py）と上限のフック（limit_gate.py）が、Workflow ツールで立つエージェントを見ない。数えられず、モデルとエフォートの決まりも掛からないので、自律のサイクルで、予算の外のエージェントが何本でも立つ
+- 重さ: 重い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:19
+- 知った所: skill-upkeep の観察（週の上限に当たって、ルーティンのターンが落ちていた。フックの入力に tool_name が Workflow の呼び出しを渡すと、何も言わずに通る）
+- Issue: #172
+- 症状: 予算のフック（agent_budget.py）と上限のフック（limit_gate.py）が、Workflow ツールで立つエージェントを見ない。数えられず、モデルとエフォートの決まりも掛からないので、自律のサイクルで、予算の外のエージェントが何本でも立つ
+- 再現の手順: tool_name が Workflow の PreToolUse の入力を agent_budget.py に渡す（終了コード 0。test_agent_budget.py）
+- 直したコミット: d62ad26
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 親（2026-12-26 00:24）
+- 根拠: test_agent_budget.py は 5 件 OK。足した 1 件は、直す前の agent_budget.py で落ちる。上限のフックは変えていない（自律のターンでは、予算のフックが Workflow を止める）
+
+## B-114 background_first.py が、要約で続いたターン（始まりが「This session is being continued」）を、人が待っているターンと見て、ツールを 12 回呼ぶごとの知らせを出す
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:19
+- 知った所: skill-upkeep の回（ルーティンで始まったターンが要約で続いたあと、知らせが出た）
+- Issue: #173
+- 症状: background_first.py が、要約で続いたターン（始まりが「This session is being continued」）を、人が待っているターンと見て、ツールを 12 回呼ぶごとの知らせを出す
+- 再現の手順: 通知で始まったターンの途中に要約の行を置いた記録で、12 回目の呼び出しを渡す（test_background_first.py）
+- 直したコミット: d62ad26
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 親（2026-12-26 00:24）
+- 根拠: test_background_first.py は 7 件 OK。足した形は、直す前のフックで 7 つ落ちる。実物の会話の記録（始まりが 3.7MB 前）で、通知で始まったターンと読む
+
+## B-115 background_first.py が、1 秒で終わる rules_sync.py --apply を、長いコマンド（sync.py --apply）として止める
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:19
+- 知った所: あるリポジトリへの配布（1 つの作業で 4 回止められた）
+- Issue: #174
+- 症状: background_first.py が、1 秒で終わる rules_sync.py --apply を、長いコマンド（sync.py --apply）として止める
+- 再現の手順: python3 …/rules_sync.py <対象> --apply を前面で呼ぶ（終了コード 2）
+- 直したコミット: d62ad26
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 親（2026-12-26 00:24）
+- 根拠: test_background_first.py の test_long_segments は、直す前のフックで落ち、直した版で通る
+
+## B-116 repo-bootstrap が、CLAUDE.md が既にあって「ユーザーの決めたこと」の節が無いことを知らせない。rules_sync.py は節が無いと何も写さないので、決まりが入らないまま、土台を置いたことになる
+- 重さ: 重い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:19
+- 知った所: あるリポジトリへの配布（bootstrap.sh の「手でやること」に節の行が出ず、rules_sync.py は「節が無いので触らない」で終わった）
+- Issue: #175
+- 症状: repo-bootstrap が、CLAUDE.md が既にあって「ユーザーの決めたこと」の節が無いことを知らせない。rules_sync.py は節が無いと何も写さないので、決まりが入らないまま、土台を置いたことになる
+- 再現の手順: 「ユーザーの決めたこと」の節の無い CLAUDE.md があるリポジトリで bootstrap.sh を動かし、「手でやること」を読む（test_bootstrap）
+- 直したコミット: 842d062
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 担当 b-116（2026-12-26 00:25）
+- 根拠: test_bootstrap.py OK。知らせる形 4 つは、直す前の bootstrap.sh で落ちる（担当の報告）
+
+## B-117 .claude/hooks/run.sh が、標準入力の閉じた起動で、シェルのエラーの文をフックの入力に混ぜる。follow-instructions の test_rejects.py（test_closed_stdin_does_not_stop_the_hook）が sh と bash の両方で落ち、precheck が通らない
+- 重さ: 重い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:21
+- 知った所: スキルの要請（あるリポジトリ。2026-12-21）
+- Issue: #176
+- 症状: .claude/hooks/run.sh が、標準入力の閉じた起動で、シェルのエラーの文をフックの入力に混ぜる。follow-instructions の test_rejects.py（test_closed_stdin_does_not_stop_the_hook）が sh と bash の両方で落ち、precheck が通らない
+- 再現の手順: sh .claude/hooks/run.sh <標準入力を写すフック> 0 <&- を動かし、フックの受け取る標準入力を見る（空でなく、シェルのエラーの文が入る）
+- 直したコミット: 04d0605
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 担当 b-117（2026-12-26 00:25）
+- 根拠: test_rejects.py OK。足した 2 本は、直す前の run.sh で落ちる（担当の報告。/dev/null を普通のファイルに替えた名前空間で、dash と bash）
+
+## B-118 handoff-talk の htstore.py が、専用のブランチ（claude/handoff-talk）への push を、リポジトリの pre-push に止められても、原因を言わない（「push できない」とだけ出る）
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:21
+- 知った所: スキルの要請（あるリポジトリ。2026-12-22。原因が分からないまま 10 日続いた）
+- Issue: #177
+- 症状: handoff-talk の htstore.py が、専用のブランチ（claude/handoff-talk）への push を、リポジトリの pre-push に止められても、原因を言わない（「push できない」とだけ出る）
+- 再現の手順: pre-push が専用のブランチへの push を止めるリポジトリで、引き継ぎを書く（出力に、止めたのが pre-push であることが出ない）
+- 直したコミット: 318ac48
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 担当 b-118（2026-12-26 00:25）
+- 根拠: handoff-talk の test_*.py 5 本 OK。pre-push が止める形 4 つは、直す前の htstore.py で落ちる（担当の報告）
+
+## B-119 code-check の vuln_scan.py の V02（JavaScript・TypeScript）が、正規表現のリテラルに続く .exec( を、child_process の exec と取り違えて重大にする
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:21
+- 知った所: スキルの要請（あるリポジトリ。2026-12-23。10 行が重大になった）
+- Issue: #178
+- 症状: code-check の vuln_scan.py の V02（JavaScript・TypeScript）が、正規表現のリテラルに続く .exec( を、child_process の exec と取り違えて重大にする
+- 再現の手順: const item = /^\s*-\s+(.*)$/.exec(line); の 1 行を vuln_scan.py に掛ける（V02 の重大が出る）
+- 直したコミット: c1ca36c
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 担当 b-119（2026-12-26 00:25）
+- 根拠: test_vuln_scan.py OK（skip 8）。再現の行は、直す前の vuln_scan.py で重大になって落ちる（担当の報告）
+
+## B-120 actions-watch の ci_state.py（pushed_after）が、失敗したマージの呼び出しを「通知のあとの push」に数え、そのあとのマージを全部止める。check-runs を読む道（checks_clear）は、出力が長いと（記録には先頭だけが残る）使えない
+- 重さ: 重い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:21
+- 知った所: スキルの要請（あるリポジトリ。2026-12-23。通った PR をマージする道が、CI の回し直しだけになった）
+- Issue: #179
+- 症状: actions-watch の ci_state.py（pushed_after）が、失敗したマージの呼び出しを「通知のあとの push」に数え、そのあとのマージを全部止める。check-runs を読む道（checks_clear）は、出力が長いと（記録には先頭だけが残る）使えない
+- 再現の手順: 通った通知のあとに、結果に "merged": true の無いマージの呼び出しを置いた記録で、次のマージを ci_merge_gate.py に渡す（止まる）
+- 直したコミット: 36dc920 3c26935
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 担当: 担当 b-120（2026-12-26 00:25）
+- 根拠: test_ci_state.py は 58 件 OK。担当の足した 6 件のうち 3 件は、直す前の ci_state.py で落ちる。短い読みの基準は、親が生の読みと同じにした
+
+## B-121 マージの手前のフック（ci_merge_gate.py）が、書き方の違うマージと、push と並べたマージと、別の先頭の通知を、判定なしで通す
+- 重さ: 重い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:50
+- 知った所: 自分で見つけた（B-120 の取り込みの読み直しと、担当の報告）
+- Issue: #180
+- 症状: gh_api_pr が、引用の中を捨ててから行き先を探すので、引用した行き先がマージに見えない。方法は -X のあとに空白がある形しか読まない。通知の先頭と、マージに付けた先頭（-f sha=）を比べていない
+- 再現の手順: 通知の無い記録で、gh api -X PUT "repos/Owner/Repo/pulls/12/merge"（行き先を引用）、gh api -XPUT …、gh api -X PUT repos/{owner}/{repo}/pulls/12/merge をフックに渡すと、終了コード 0 で通る。通った通知のあとに、git push origin HEAD; gh api -X PUT repos/Owner/Repo/pulls/12/merge を 1 つのコマンドで渡しても通る
+- 直したコミット: 3c26935
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 根拠: test_ci_state.py の MergeForms 4 件は、直す前の版で落ち、直した版で通る
+
+## B-122 code-check の vuln_scan.py の V02 が、正規表現を入れた変数の exec（re.exec(`a${x}`)）を重大にする
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:50
+- 知った所: 自分で見つけた（B-119 の担当の報告）
+- Issue: #181
+- 症状: sev_shell_js が、引数がテンプレートのとき、持ち主を見ずに、行の中の組み立ての形だけで重大にする
+- 再現の手順: const re = /x/; const m = re.exec(`a${x}`); だけの a.js を vuln_scan.py --regex に渡すと、child_process の無いファイルなのに V02 が重大で出る
+- 直したコミット: bcad680
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 根拠: test_vuln_scan.py の test_js_exec_of_a_regex_variable_is_not_severe は、直す前の版で落ち、直した版で通る
+
+## B-123 code-check の vuln_scan.py が、1 行が数十万文字のファイルで終わらない
+- 重さ: 重い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 00:50
+- 知った所: 自分で見つけた（B-119 の担当の報告）
+- Issue: #182
+- 症状: 間を空けて 2 つを探す型（V10 の SQL[^\n]*組み立て|組み立て[^\n]*SQL、V06、V05、V19）は、始まりの語の数 × 行の長さの時間がかかる。書き込みのたびのフックと precheck が、配布物の 1 行で止まる
+- 再現の手順: x=a+b; を 6 万回並べた 1 行の .js、fetch(u); を 5 万回並べた 1 行の .js を置いたディレクトリを vuln_scan.py --regex に渡すと、30 秒で終わらない
+- 直したコミット: bcad680
+- 修正版:
+- 直した日: 2026-12-26 00:51
+- 根拠: test_vuln_scan.py の test_a_long_line_ends_in_seconds は、直す前の版で 30 秒で終わらず、直した版で通る
+
+## B-124 squad.py が担当に渡す検査の基が HEAD で、担当がコミットしたあとに動かすと、差分が空になって何も見ない
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 01:03
+- 知った所:
+- Issue: #183
+- 症状: squad.py が担当に渡す検査の基が HEAD で、担当がコミットしたあとに動かすと、差分が空になって何も見ない
+- 再現の手順: HEAD から切る件で squad.py --prompts を出すと、検査が code_check.py --diff HEAD と書かれる。コミットのあとに fake_scan.py --diff HEAD を動かすと、重大の形があっても「検出なし」と出る
+- 直したコミット: 79166cc
+- 修正版:
+- 直した日: 2026-12-26 01:03
+- 根拠: test_squad.py の test_prompt_names_the_checks_the_repo_has_with_a_base_that_survives_a_commit が、直す前の squad.py で落ち、直した版で通る（23 本 OK）。一時のリポジトリで、コミットのあとの fake_scan.py --diff HEAD が「検出なし」、--diff HEAD~1 が重大 2 と出ることを見た
+
+## B-125 bootstrap.sh が、package.json に Python の試験の動かし方（test:py）が決めてあっても、tests/ を見て pytest と推定する
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 01:03
+- 知った所:
+- Issue: #184
+- 症状: bootstrap.sh が、package.json に Python の試験の動かし方（test:py）が決めてあっても、tests/ を見て pytest と推定する
+- 再現の手順: scripts に test と test:py があり、tests/ のあるリポジトリに bootstrap.sh を掛けると、test.sh に python3 -m pytest -q が入る。pytest の入っていない環境では、止まる前のテストが毎回落ちる
+- 直したコミット: 79166cc
+- 修正版:
+- 直した日: 2026-12-26 01:03
+- 根拠: test_bootstrap.py の InferredTests 2 本が、直す前の bootstrap.sh で落ち（test:py、test:python）、直した版で通る（6 本 OK）。scripts に何も決めていないリポジトリでは、今までどおり pytest と推定する
+
+## B-126 上限のフック（limit_gate.py）が、エージェントの報告に引用された、ほかのセッションの古い知らせを、このセッションの上限と読んで rejected と覚える
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 01:10
+- 知った所:
+- Issue: #185
+- 症状: 上限のフック（limit_gate.py）が、エージェントの報告に引用された、ほかのセッションの古い知らせを、このセッションの上限と読んで rejected と覚える
+- 再現の手順: ほかのセッションの status_detail（You've hit your weekly limit · resets 3pm (UTC)）を引用したエージェントの報告で始まるターンで、UserPromptSubmit のフックが「上限: rejected」を出し、自律のサイクルの Agent と create_session を 1 時間止める。get_session の rate_limit_info は allowed だった
+- 直したコミット: 30d9ce1
+- 修正版:
+- 直した日: 2026-12-26 01:11
+- 根拠: test_checkpoint.py の test_a_quoted_notice_of_another_session_is_not_this_sessions_limit が、直す前の limit_gate.py で 3 件落ち（報告の中の引用、終わったエージェントの結果、人が写した文）、直した版で通る（12 本 OK）。落ちた担当の知らせ、報告のあとの知らせ、機械の印のある行は、今までどおり rejected と覚える
+
+## B-127 Stop フック（fake_gate.py）が、python3 や cat に渡す heredoc の中の文字列（git commit … --no-verify）を、検査を飛ばした呼び出しと読んで差し戻す
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 01:19
+- 知った所:
+- Issue: #186
+- 症状: Stop フック（fake_gate.py）が、python3 や cat に渡す heredoc の中の文字列（git commit … --no-verify）を、検査を飛ばした呼び出しと読んで差し戻す
+- 再現の手順: 試験の入力に git commit … --no-verify の文字列を書く編集を、python3 - <<'PY' の heredoc で行うと、そのターンの終わりに「テストか検査を弱めた（git の --no-verify）」と差し戻される。git の --no-verify は使っていない
+- 直したコミット: 01e2940
+- 修正版:
+- 直した日: 2026-12-26 01:19
+- 根拠: test_hooks.py の test_text_fed_to_other_programs_is_not_a_call_from_the_shell が、直す前の fake_gate.py で 3 件落ち、直した版で通る（40 本 OK）。本物の会話の記録の Bash 454 本で、前の読み方は 3 本に当たり（どれも heredoc の中の文章）、直した読み方は 0 本
