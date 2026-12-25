@@ -391,7 +391,7 @@ class TestSet(unittest.TestCase):
         self.assertNotIn("この環境に無い部品", plain[0])  # 普通に落ちた試験には、足さない
 
     def test_what_the_tests_leave_in_the_temp_folder_is_removed(self):
-        # 試験が消し忘れた一時のフォルダーが、precheck のあとに残らない（残ると、回すたびにディスクに溜まる）
+        # 試験が消し忘れた一時のディレクトリが、precheck のあとに残らない（残ると、回すたびにディスクに溜まる）
         self.write(".claude/skills/a/scripts/test_leave.py", "import os, tempfile\nfrom pathlib import Path\n\n"
                    "Path(os.environ[\"RUN_TESTS_MARK\"], \"left\").write_text(tempfile.mkdtemp(), encoding=\"utf-8\")\n")
         self.start()

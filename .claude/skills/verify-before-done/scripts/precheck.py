@@ -114,7 +114,7 @@ def steps_for_tests() -> list:
 
 def main() -> int:
     """検査と試験を、1 つの一時の置き場の中で動かして、終わりに置き場ごと消す。
-    試験には、作った一時のフォルダーを消し忘れる物がある（配布の検査を回した日に、/tmp に 2 万個を超えて残っていた）。"""
+    試験には、作った一時のディレクトリを消し忘れる物がある（配布の検査を回した日に、/tmp に 2 万個を超えて残っていた）。"""
     scratch = tempfile.mkdtemp(prefix="precheck-")
     os.environ.update(TMPDIR=scratch, TEMP=scratch, TMP=scratch)
     try:
