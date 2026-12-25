@@ -33,7 +33,7 @@ description: GitHub Actions の通知を必ず受け取り、終わる前に確�
 |---|---|---|---|
 | `hooks/ci_prompt.py` | UserPromptSubmit | 通知のターンに、何をするか（ReadNotifications、✅ か ❌、❓、ci-triage、待つ）を 1 行差し込む | 止めない |
 | `hooks/ci_gate.py` | Stop | PR を作ったのに購読していない、Actions が終わっていないのにマージの ❓、通知を受けたのに結果を書いていない、落ちた precheck を数を書いて出したのに ❌ の行を書いていない、の 4 つを見る | 止める（足りない 1 行だけを求める） |
-| `hooks/ci_merge_gate.py` | PreToolUse（merge_pull_request、gh api の PR の作成とマージ） | その PR の完了して通った通知が記録に無ければマージしない。通知のあとに push していても止める（gh api のマージで、結果に `"merged": true` の無い物は、push に数えない）。Actions の無いリポジトリは、記録の中の head の check-runs の結果（0 件か全部 success・skipped）か、「Actions は無い」の行で通す。gh api の PR の作成とマージは、出す先頭で precheck が通った記録が無ければ止め、方針で人の返事が要るリポジトリのマージは、人の発言がそのマージを認めていなければ止める | 止める |
+| `hooks/ci_merge_gate.py` | PreToolUse（merge_pull_request、gh api の PR の作成とマージ） | その PR の完了して通った通知が記録に無ければマージしない。通知のあとに push していても止める（gh api のマージで、結果に `"merged": true` の無い物は、push に数えない）。Actions の無いリポジトリは、記録の中の head の check-runs の結果（0 件か全部 success・skipped）か、「Actions は無い」の行で通す。gh api の PR の作成とマージは、出す先頭で precheck が通った記録が無ければ止め、方針で人の返事が要るリポジトリのマージは、人の発言がそのマージを認めていなければ止める。通った通知の先頭が、マージに付けた先頭（`-f sha=`）と違うときは、その通知を根拠にしない。push やほかの書き込みを、同じコマンドの中でマージの前に並べた形と、行き先からリポジトリと番号を読めないマージ（`{owner}/{repo}` や変数）は止める。行き先を引用した形と `-XPUT` も、マージとして見る | 止める |
 
 通知の読み方は `scripts/ci_state.py`（会話の記録から kind、head_sha、pr、conclusion を拾い、PR ごとの最後の状態を出す）。
 その PR への、結果がまだ無いマージの呼び出しは、通知のあとの push に数えない。マージの前のフックが判定している最中の呼び出し自身が、記録に入っていることがあるため。

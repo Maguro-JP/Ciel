@@ -12,6 +12,7 @@
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -41,20 +42,103 @@ FIELDS = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?=\s|=|$)")
 ACK = re.compile(r"#\s*precheck\s+(\d+/\d+)(?!\d)")
 
 
+# gh api のオプションのうち、次の語を値に取る物（値を、行き先の語と取り違えない）
+FIELD_FLAGS = ("-f", "--raw-field", "-F", "--field", "--input")
+VALUE_FLAGS = FIELD_FLAGS + ("-X", "--method", "-H", "--header", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview")
+MERGE_PATH = re.compile(r"/pulls/[^/\s]+/merge(?![\w/])")
+
+
+def _call(raw: str):
+    """gh api の 1 回の呼び出し（引用を残した文）を語に分けて (方法, 行き先)。語に分けられないとき（引用が閉じていない）は None。
+    方法は -X PUT、-XPUT、--method=PUT、-X "PUT" のどれでも読む。行き先は、オプションでもオプションの値でもない最初の語で、
+    引用していても読む（読まないと、gh api -X PUT "repos/…/merge" や -XPUT がマージに見えず、判定なしで通る）。"""
+    try:
+        words = shlex.split(raw)
+    except ValueError:
+        return None
+    method, endpoint, fields = "", "", False
+    it = iter(words[2:])
+    for w in it:
+        if w in ("-X", "--method"):
+            method = next(it, "")
+        elif w.startswith("--method="):
+            method = w[len("--method="):]
+        elif w.startswith("-X") and len(w) > 2:
+            method = w[2:].lstrip("=")
+        elif w in FIELD_FLAGS:
+            fields = True
+            next(it, None)
+        elif w.startswith(("--raw-field=", "--field=", "--input=")) or (w[:2] in ("-f", "-F") and len(w) > 2):
+            fields = True
+        elif w in VALUE_FLAGS:
+            next(it, None)
+        elif not w.startswith("-") and not endpoint:
+            endpoint = w
+    return method.upper() or ("POST" if fields else "GET"), endpoint
+
+
+def _calls(cmd: str) -> list:
+    """コマンドの中の gh api の呼び出しごとに、方法（method）、引用を外して戻した本文（part）、--jq の値（jq）、出力を読めない形か（unreadable）、
+    行き先（endpoint）、その呼び出しより前の文（before。引用の中は伏せてある）。引用の中の gh api は文章なので、呼び出しに数えない。"""
+    saved = []
+
+    def keep(m):
+        saved.append(m.group(0))
+        return f"\x00{len(saved) - 1}\x00"
+
+    def back(text: str, quotes: bool = False) -> str:
+        return re.sub(r"\x00(\d+)\x00", lambda x: saved[int(x.group(1))] if quotes else saved[int(x.group(1))][1:-1], text)
+
+    hidden = QUOTED.sub(keep, cmd)
+    out = []
+    for seg in GH_API.finditer(hidden):
+        part = seg.group(0)
+        call = _call(back(part, quotes=True))
+        if call:
+            method, endpoint = call
+        else:  # 語に分けられない。今までどおり、引用の外の文から方法と行き先を探す
+            m = METHOD.search(part)
+            method, endpoint = (m.group(1).upper() if m else ("POST" if FIELDS.search(part) else "GET")), part
+        j = JQ.search(part)
+        out.append({"method": method, "part": back(part), "jq": back(j.group(1)).strip() if j else None, "unreadable": bool(TEMPLATE.search(part)),
+                    "endpoint": endpoint, "before": hidden[:seg.start()]})
+    return out
+
+
+def _merge_of(call: dict):
+    """その呼び出しが PR のマージ（PUT …/pulls/<番号>/merge）なら、行き先の一致。違えば None。"""
+    p = API_PULLS.search(call["endpoint"])
+    return p if call["method"] == "PUT" and p and p.group(3) and p.group(4) else None
+
+
 def gh_api_pr(cmd: str):
     """gh api の PR の作成かマージ。("create_pull_request" か "merge_pull_request", owner, repo, 番号) か None。"""
-    for seg in GH_API.finditer(QUOTED.sub("", cmd)):
-        part = seg.group(0)
-        m = METHOD.search(part)
-        method = m.group(1).upper() if m else ("POST" if FIELDS.search(part) else "GET")
-        p = API_PULLS.search(part)
+    for c in _calls(cmd):
+        p = API_PULLS.search(c["endpoint"])
         if not p:
             continue
-        if not p.group(3) and method == "POST":
+        if not p.group(3) and c["method"] == "POST":
             return "create_pull_request", p.group(1), p.group(2), ""
-        if p.group(3) and p.group(4) and method == "PUT":
+        if _merge_of(c):
             return "merge_pull_request", p.group(1), p.group(2), p.group(3)
     return None
+
+
+def vague_merge(cmd: str) -> bool:
+    """gh api の PUT で、行き先が …/pulls/<何か>/merge なのに、リポジトリか番号を読めない書き方（{owner}/{repo}、変数）か。
+    読めないと、どの PR のマージか分からず、判定なしで通る。マージしたかを見るだけの GET は入れない。"""
+    return any(c["method"] == "PUT" and MERGE_PATH.search(c["endpoint"]) and not _merge_of(c) for c in _calls(cmd))
+
+
+def writes_before_merge(cmd: str) -> bool:
+    """同じコマンドの中で、マージの呼び出しより前に、push かほかの書き込み（gh api の GET でない呼び出し）があるか。
+    あると、フックが判定したあとに PR の先頭が変わり、通知の無い先頭がマージされる。マージのあとの push と、引用の中の語は数えない。"""
+    for c in _calls(cmd):
+        if _merge_of(c):
+            return bool(PUSH.search(c["before"]))
+        if c["method"] != "GET":
+            return True
+    return False
 
 
 # Actions の無いリポジトリの根拠は、書いた文ではなく、記録の中のツールの結果（head の commit の check-runs）で見る。
@@ -69,27 +153,13 @@ CLEAR = {"success", "skipped"}  # これ以外の結論と、終わっていな�
 # 総数と並んだ行の数を比べられる形で、コマンドの全体が一致したときだけ読む（パイプや別の --jq で、落ちた check を隠した出力を根拠にしない）
 SHORT_JQ = ".total_count, (.check_runs[] | [.name, .status, .conclusion] | @tsv)"
 SHORT_READ = re.compile(r"gh api (['\"]?)repos/[\w.-]+/[\w.-]+/commits/[0-9a-f]{7,40}/check-runs\?per_page=100\1 --jq '" + re.escape(SHORT_JQ) + "'")
-SHORT_CLEAR = CLEAR | {"neutral"}
 MERGED = re.compile(r'"merged"\s*:\s*true\b')
 
 
 def _gh_api_segments(cmd: str):
     """gh api の呼び出しごとに (方法, 引用を戻した本文, --jq の値か None, 出力を読めない形か)。引用の中の gh api は文章なので見ない。"""
-    saved = []
-
-    def keep(m):
-        saved.append(m.group(0)[1:-1])
-        return f"\x00{len(saved) - 1}\x00"
-
-    def back(s: str) -> str:
-        return re.sub(r"\x00(\d+)\x00", lambda x: saved[int(x.group(1))], s)
-
-    for seg in GH_API.finditer(QUOTED.sub(keep, cmd)):
-        part = seg.group(0)
-        m = METHOD.search(part)
-        method = m.group(1).upper() if m else ("POST" if FIELDS.search(part) else "GET")
-        j = JQ.search(part)
-        yield method, back(part), back(j.group(1)).strip() if j else None, bool(TEMPLATE.search(part))
+    for c in _calls(cmd):
+        yield c["method"], c["part"], c["jq"], c["unreadable"]
 
 
 def gh_api_reads(cmd: str):
@@ -107,9 +177,8 @@ def gh_api_reads(cmd: str):
 
 def merge_sha(cmd: str) -> str:
     """gh api のマージに付けた sha（-f sha=<sha>）。GitHub は head がこの sha と違えばマージを断るので、head の sha として使える。"""
-    for method, part, _, _ in _gh_api_segments(cmd):
-        p = API_PULLS.search(part)
-        if method == "PUT" and p and p.group(4) and (s := SHA_FIELD.search(part)):
+    for c in _calls(cmd):
+        if _merge_of(c) and (s := SHA_FIELD.search(c["part"])):
             return s.group(1)
     return ""
 
@@ -268,6 +337,12 @@ def pushed_after(state: dict, line: int, pr_number: int, repo: str = "") -> bool
     return any(after(a) for a in state["acts"])
 
 
+def other_head(last: dict, sha: str) -> bool:
+    """その通知が、マージする先頭（sha）とは別の先頭の物か。どちらかの先頭が分からなければ False（分からないことで止めない）。
+    通った通知のあとに、記録に残らない所（ほかの人、GitHub の画面の Update branch）で先頭が変わると、前の先頭の通知で、新しい先頭がマージされる。"""
+    return bool(sha and last.get("sha")) and not _same_sha(last["sha"], sha)
+
+
 def latest(state: dict, pr_number: int, repo: str = "") -> dict:
     """その PR の最後の通知と、その後に push や作成があったか。無ければ空。"""
     evs = [e for e in state["events"] if same_pr(e["pr"], pr_number, repo)]
@@ -324,7 +399,7 @@ def short_clear(text: str) -> bool:
     総数と行の数が合わない（100 本を超える、出力が切れている）ときは、見ていない check があるので False。"""
     total, *rows = _output(text).split("\n")
     cells = [r.split("\t") for r in rows]
-    return total == str(len(rows)) and all(len(c) == 3 and c[1] == "completed" and c[2] in SHORT_CLEAR for c in cells)
+    return total == str(len(rows)) and all(len(c) == 3 and c[1] == "completed" and c[2] in CLEAR for c in cells)
 
 
 def pull_head(read: dict) -> str:

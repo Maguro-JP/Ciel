@@ -407,12 +407,14 @@ class FailedMergeAndShortRead(unittest.TestCase):
     def test_the_short_read_passes_when_every_check_is_listed_and_clear(self):
         code, out = self.read_runs(short(*[self.OK] * 14))
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.read_runs(short(self.OK, ("completed", "skipped"), ("completed", "neutral")) + "Shell cwd was reset to /home/user/x")[0], 0)
+        self.assertEqual(self.read_runs(short(self.OK, ("completed", "skipped")) + "Shell cwd was reset to /home/user/x")[0], 0)
         # --jq の無い生の読みは、これまでどおり通る
         self.assertEqual(self.read_runs(runs(self.OK, self.OK), RUNS.format(sha=SHA))[0], 0)
 
     def test_the_short_read_blocks_when_a_check_is_bad_or_missing(self):
+        # 結論の基準は、生の読みと同じ（success と skipped だけ。neutral は通さない）
         for bad in (short(self.OK, ("completed", "failure")), short(self.OK, ("in_progress", "")), short(self.OK, ("completed", "cancelled")),
+                    short(self.OK, ("completed", "neutral")),
                     short(*[self.OK] * 13, total=14), short(*[self.OK] * 100, total=101), "14\n", "",
                     "<persisted-output>\nOutput too large (48.9KB). Full output saved to: /x/y.txt\n\nPreview (start and end):\n" + short(self.OK)):
             self.assertEqual(self.read_runs(bad)[0], 2, bad)
@@ -427,6 +429,75 @@ class FailedMergeAndShortRead(unittest.TestCase):
         code, out = self.pre([user("マージして")])
         self.assertEqual(code, 2)
         self.assertIn(SHORT.replace(SHA, "<head の sha>"), out)
+
+
+class MergeForms(unittest.TestCase):
+    """マージの呼び出しの書き方が違うだけで、判定なしで通る形があった（引用した行き先、-XPUT、{owner}/{repo}、push と並べた 1 行、別の先頭）。"""
+
+    PASSED = [user("続けて"), user(event("check_suite.completed"))]
+
+    def pre(self, cmd, lines=None):
+        lines = [user("続けて")] if lines is None else lines
+        return run_hook("ci_merge_gate.py", {"tool_name": "Bash", "tool_input": {"command": cmd}, "transcript_path": write(lines + [bash("toolu_m", cmd)])})
+
+    def test_every_spelling_of_a_merge_is_judged(self):
+        spellings = ('gh api -X PUT "repos/Owner/Repo/pulls/12/merge" -f merge_method=squash', "gh api -X PUT 'repos/Owner/Repo/pulls/12/merge'",
+                     "gh api -XPUT repos/Owner/Repo/pulls/12/merge -f merge_method=squash", 'gh api -X "PUT" repos/Owner/Repo/pulls/12/merge',
+                     'gh api --method=put -f commit_title="a b" "repos/Owner/Repo/pulls/12/merge"')
+        for cmd in spellings:
+            code, out = self.pre(cmd)  # 通知が無いので、どの書き方でも止まる
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("PR #12", out)
+            self.assertEqual(self.pre(cmd, self.PASSED)[0], 0, cmd)  # 通った通知があれば、同じ書き方で通る
+        self.assertEqual(ci_state.merge_sha(f'gh api -XPUT "repos/Owner/Repo/pulls/12/merge" -f sha="{SHA}"'), SHA)
+        # 作成も、行き先を引用していても読む
+        self.assertEqual(ci_state.gh_api_pr('gh api "repos/Owner/Repo/pulls" -f title=x -f head=b -f base=main')[0], "create_pull_request")
+        # 文の中に出てくるだけの行き先、ほかの行き先への書き込み、読み取りは、マージにも作成にも数えない
+        for cmd in ('echo "gh api -X PUT repos/Owner/Repo/pulls/12/merge"', "gh api repos/Owner/Repo/pulls/12/merge",
+                    'gh api repos/Owner/Repo/issues/3/comments -f body="gh api -X PUT repos/Owner/Repo/pulls/12/merge で入れる"',
+                    'gh api repos/Owner/Repo/issues/3/comments -f body="一覧は repos/Owner/Repo/pulls にある"'):
+            self.assertIsNone(ci_state.gh_api_pr(cmd), cmd)
+            self.assertEqual(self.pre(cmd)[0], 0, cmd)
+
+    def test_a_merge_whose_repository_or_number_cannot_be_read_is_stopped(self):
+        for cmd in ("gh api -X PUT repos/{owner}/{repo}/pulls/12/merge", 'gh api -X PUT "repos/$REPO/pulls/12/merge"', "gh api -XPUT repos/Owner/Repo/pulls/$N/merge"):
+            code, out = self.pre(cmd, self.PASSED)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("そのまま書く", out)
+            self.assertEqual(len(out.strip().splitlines()), 1)
+        # マージしたかを見るだけの読み取りと、文の中の行き先は止めない
+        for cmd in ("gh api repos/{owner}/{repo}/pulls/12/merge", 'echo "gh api -X PUT repos/{owner}/{repo}/pulls/12/merge"',
+                    'gh api repos/Owner/Repo/issues/3/comments -f body="-X PUT repos/{owner}/{repo}/pulls/12/merge と書く"'):
+            self.assertEqual(self.pre(cmd)[0], 0, cmd)
+
+    def test_a_push_before_the_merge_in_one_command_is_stopped(self):
+        # フックが判定したあとに先頭が変わり、通知の無い先頭がマージされる
+        for cmd in (f"git push origin HEAD; {MERGE}", f"git push -u origin b && {MERGE} -f sha={SHA}",
+                    f"gh api -X PUT repos/Owner/Repo/pulls/12/update-branch; {MERGE}"):
+            code, out = self.pre(cmd, self.PASSED)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("1 つのコマンドに並べない", out)
+            self.assertEqual(len(out.strip().splitlines()), 1)
+        # いつもの形: 場所を移す、マージのあとの取り込み、題に push の語がある、マージのあとの片付け
+        for cmd in (f"cd /home/user/x && {MERGE} -f sha={SHA}", f"{MERGE} && git fetch -q origin main",
+                    f'{MERGE} -f commit_title="git push の前の検査を直す"', f"{MERGE}; git push origin --delete b"):
+            self.assertEqual(self.pre(cmd, self.PASSED)[0], 0, cmd)
+
+    def test_a_passed_event_for_another_head_is_not_the_basis(self):
+        other = "1" * 40
+        # 通った通知は SHA の物。別の先頭を付けたマージには、その先頭の通知か、その先頭の check-runs の読みが要る
+        for cmd in (f"{MERGE} -f sha={other}", f"{MERGE} -f sha={other[:7]}"):
+            code, out = self.pre(cmd, self.PASSED)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("別の先頭", out)
+        code, out = run_hook("ci_merge_gate.py", {"tool_name": "mcp__github__merge_pull_request", "transcript_path": write(self.PASSED),
+                                                 "tool_input": {"owner": "Owner", "repo": "Repo", "pullNumber": 12, "sha": other}})
+        self.assertEqual(code, 2, out)
+        # 同じ先頭（短く書いても）、先頭を書かないマージ、その先頭の check-runs を読んだマージは、今までどおり通る
+        for cmd in (f"{MERGE} -f sha={SHA}", f"{MERGE} -f sha={SHA[:7]}", MERGE):
+            self.assertEqual(self.pre(cmd, self.PASSED)[0], 0, cmd)
+        read = [bash("toolu_r", RUNS.format(sha=other)), tool_result("toolu_r", runs(("completed", "success")))]
+        self.assertEqual(self.pre(f"{MERGE} -f sha={other}", self.PASSED + read)[0], 0)
 
 
 class Prompt(unittest.TestCase):
