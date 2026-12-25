@@ -1621,3 +1621,16 @@
 - 修正版:
 - 直した日: 2026-12-26 01:11
 - 根拠: test_checkpoint.py の test_a_quoted_notice_of_another_session_is_not_this_sessions_limit が、直す前の limit_gate.py で 3 件落ち（報告の中の引用、終わったエージェントの結果、人が写した文）、直した版で通る（12 本 OK）。落ちた担当の知らせ、報告のあとの知らせ、機械の印のある行は、今までどおり rejected と覚える
+
+## B-127 Stop フック（fake_gate.py）が、python3 や cat に渡す heredoc の中の文字列（git commit … --no-verify）を、検査を飛ばした呼び出しと読んで差し戻す
+- 重さ: 軽い
+- 状態: 修正済み
+- 見つけた日: 2026-12-26 01:19
+- 知った所:
+- Issue: #186
+- 症状: Stop フック（fake_gate.py）が、python3 や cat に渡す heredoc の中の文字列（git commit … --no-verify）を、検査を飛ばした呼び出しと読んで差し戻す
+- 再現の手順: 試験の入力に git commit … --no-verify の文字列を書く編集を、python3 - <<'PY' の heredoc で行うと、そのターンの終わりに「テストか検査を弱めた（git の --no-verify）」と差し戻される。git の --no-verify は使っていない
+- 直したコミット: 01e2940
+- 修正版:
+- 直した日: 2026-12-26 01:19
+- 根拠: test_hooks.py の test_text_fed_to_other_programs_is_not_a_call_from_the_shell が、直す前の fake_gate.py で 3 件落ち、直した版で通る（40 本 OK）。本物の会話の記録の Bash 454 本で、前の読み方は 3 本に当たり（どれも heredoc の中の文章）、直した読み方は 0 本
