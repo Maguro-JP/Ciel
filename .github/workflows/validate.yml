@@ -22,6 +22,8 @@ jobs:
           fetch-depth: 0
       - name: Validate skills
         run: ./scripts/validate.sh
+      - name: Check Codex skill entrypoints
+        run: python3 .claude/skills/skill-sync/scripts/other_tools.py --codex
       - name: Test skill installation paths
         run: bash scripts/test_install.sh
       # テストのファイルは、動かさなければ守りにならない。同じ名前のファイルが複数のスキルにあるので、1 本ずつ別の処理で動かす
