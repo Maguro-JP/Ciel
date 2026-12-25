@@ -65,6 +65,12 @@ TEMPLATE = re.compile(r"(?:^|\s)(?:--template|-t|--include|-i)(?=\s|=|$)")
 SHA_FIELD = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field)[\s=]+sha=([0-9a-f]{7,40})(?![\w$])")
 HEX = re.compile(r"[0-9a-f]{7,40}")
 CLEAR = {"success", "skipped"}  # これ以外の結論と、終わっていない check は、Actions が動いている・落ちた形として数える
+# check の多い PR では、生の読みの出力が長く、会話の記録には一部だけが残るので読めない。短く読む形は、この 1 つだけを認める。
+# 総数と並んだ行の数を比べられる形で、コマンドの全体が一致したときだけ読む（パイプや別の --jq で、落ちた check を隠した出力を根拠にしない）
+SHORT_JQ = ".total_count, (.check_runs[] | [.name, .status, .conclusion] | @tsv)"
+SHORT_READ = re.compile(r"gh api (['\"]?)repos/[\w.-]+/[\w.-]+/commits/[0-9a-f]{7,40}/check-runs\?per_page=100\1 --jq '" + re.escape(SHORT_JQ) + "'")
+SHORT_CLEAR = CLEAR | {"neutral"}
+MERGED = re.compile(r'"merged"\s*:\s*true\b')
 
 
 def _gh_api_segments(cmd: str):
@@ -106,6 +112,11 @@ def merge_sha(cmd: str) -> str:
         if method == "PUT" and p and p.group(4) and (s := SHA_FIELD.search(part)):
             return s.group(1)
     return ""
+
+
+def only_merges(cmd: str) -> bool:
+    """コマンドの中の書き込みが、gh api のマージ 1 つだけか。push や別の書き込みが並んでいれば、マージが失敗しても中身は変わりうる。"""
+    return not PUSH.search(cmd) and sum(method != "GET" for method, *_ in _gh_api_segments(cmd)) == 1
 
 
 def text_of(content) -> str:
@@ -172,12 +183,15 @@ def read(path: str) -> dict:
                         cmd = str(inp.get("command", ""))
                         if name == "Bash" and ("check-runs" in cmd or "pulls/" in cmd):
                             for kind, owner, repo, ref, jq in gh_api_reads(cmd):
-                                reads.append({"id": x.get("id"), "line": i, "kind": kind, "repo": f"{owner}/{repo}", "ref": ref, "jq": jq})
+                                reads.append({"id": x.get("id"), "line": i, "kind": kind, "repo": f"{owner}/{repo}", "ref": ref, "jq": jq, "short": bool(SHORT_READ.fullmatch(cmd.strip()))})
                                 outputs[x.get("id")] = None
                         api = gh_api_pr(cmd) if name == "Bash" else None
                         if api:
                             # gh api の作成とマージは、MCP の同じ呼び出しと同じ名前で残す（購読の見落としと、判定中のマージを数える所が同じに働く）
                             acts.append({"id": x.get("id"), "line": i, "tool": f"Bash:{api[0]}", "cmd": cmd[:200], "pr": f"{api[1]}/{api[2]}#{api[3]}", "ack": bool(ACK.search(cmd))})
+                            if api[0] == "merge_pull_request" and only_merges(cmd):
+                                acts[-1]["only_merge"] = True
+                                outputs[x.get("id")] = None
                         elif any(t in name for t in PUSH_TOOLS) or (name == "Bash" and PUSH.search(cmd)):
                             acts.append({"id": x.get("id"), "line": i, "tool": name, "cmd": cmd[:200], "pr": f"{inp.get('owner', '')}/{inp.get('repo', '')}#{inp.get('pullNumber') or inp.get('pull_number') or ''}"})
             elif '"type":"user"' in line or '"type": "user"' in line:
@@ -197,6 +211,9 @@ def read(path: str) -> dict:
                             outputs[x.get("tool_use_id")] = text_of([x])
                 users.append({"line": i, "result": is_result, "text": text_of(c)[:4000]})
     acts = [dict(a, done=bool(a["id"] and a["id"] in result_ids)) for a in acts if not (a["id"] and a["id"] in failed_ids)]
+    for a in acts:
+        # 結果は出たのに "merged": true が無いマージ。後ろのパイプ（cut など）が成功すると、エラーの印が付かない
+        a["not_merged"] = bool(a.get("only_merge") and a["done"] and not MERGED.search(outputs.get(a["id"]) or ""))
     # 結果の無い読み取り（判定と同じ返答に並べた物）と、失敗した読み取りは根拠にしない
     reads = [dict(r, text=outputs.get(r["id"])) for r in reads if r["id"] and outputs.get(r["id"]) is not None and r["id"] not in failed_ids]
     return {"events": events, "acts": acts, "users": users, "texts": texts, "reads": reads}
@@ -242,6 +259,9 @@ def pushed_after(state: dict, line: int, pr_number: int, repo: str = "") -> bool
         if same and "merge_pull_request" in a["tool"] and not a.get("done"):
             # この PR への、結果がまだ無いマージの呼び出し。マージの前のフックが判定している最中の呼び出し自身が、記録に入っていることがある。
             # まだ何も起きていないので、通知のあとの push に数えない（数えると、通った PR のマージが 1 回止まり、同じ呼び出しの 2 回目で通る）
+            return False
+        if a.get("not_merged"):
+            # マージできていない呼び出しは、何も変えていない。数えると、通った通知があっても、そのあとのマージが全部止まる
             return False
         return same or a["tool"] == "Bash" or branch_push(a, repo)
 
@@ -299,6 +319,14 @@ def runs_clear(text: str, jq) -> bool:
     return jq.strip("'\"") == ".total_count" and obj == 0 and not isinstance(obj, bool)
 
 
+def short_clear(text: str) -> bool:
+    """短い読み（SHORT_READ）の出力が、全部の check が並び、動いている・落ちた check の無い形か。
+    総数と行の数が合わない（100 本を超える、出力が切れている）ときは、見ていない check があるので False。"""
+    total, *rows = _output(text).split("\n")
+    cells = [r.split("\t") for r in rows]
+    return total == str(len(rows)) and all(len(c) == 3 and c[1] == "completed" and c[2] in SHORT_CLEAR for c in cells)
+
+
 def pull_head(read: dict) -> str:
     """gh api repos/<o>/<r>/pulls/<n> の出力から、その PR の head の sha。--jq は .head.sha だけを読む。"""
     text = _output(read.get("text") or "")
@@ -332,7 +360,7 @@ def checks_clear(state: dict, pr_number: int, repo: str, sha: str = "") -> bool:
         return False
     if since is not None and pushed_after(state, min(since, last["line"]), pr_number, repo):
         return False
-    return runs_clear(last["text"], last["jq"])
+    return short_clear(last["text"]) if last.get("short") else runs_clear(last["text"], last["jq"])
 
 
 NOT_HUMAN = re.compile(r"^\s*(?:Stop hook feedback|\[SYSTEM NOTIFICATION|<task-notification>|<system-reminder>|<wake reason=)")

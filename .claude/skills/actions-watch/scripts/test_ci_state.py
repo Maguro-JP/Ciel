@@ -365,6 +365,70 @@ class NoActions(unittest.TestCase):
         self.assertEqual(self.pre(head + same + read_runs, MERGE)[0], 2)
 
 
+SHORT = "gh api 'repos/Owner/Repo/commits/" + SHA + "/check-runs?per_page=100' --jq '.total_count, (.check_runs[] | [.name, .status, .conclusion] | @tsv)'"
+
+
+def short(*pairs, total=None):
+    """短い読みの出力。1 行目が総数、あとは 1 行に 1 本（名前、状態、結論）。結論がまだ無い check は、空になる。"""
+    return "\n".join([str(len(pairs) if total is None else total)] + [f"build ({i})\t{s}\t{c}" for i, (s, c) in enumerate(pairs)]) + "\n"
+
+
+class FailedMergeAndShortRead(unittest.TestCase):
+    """B-120: 失敗したマージのあとに次のマージが全部止まり、check の多い PR では check-runs の結果も使えなかった。"""
+
+    OK = ("completed", "success")
+
+    def pre(self, lines, cmd=f"{MERGE} -f sha={SHA}"):
+        return run_hook("ci_merge_gate.py", {"tool_name": "Bash", "tool_input": {"command": cmd}, "transcript_path": write(lines + [bash("toolu_m", cmd)])})
+
+    def after_event(self, cmd, out):
+        return self.pre([user("マージして"), user(event("check_suite.completed")), bash("toolu_a", cmd), tool_result("toolu_a", out)])
+
+    def read_runs(self, out, cmd=SHORT):
+        return self.pre([user("マージして"), bash("toolu_r", cmd), tool_result("toolu_r", out)])
+
+    def test_a_merge_that_did_not_happen_is_not_a_push_after_the_event(self):
+        # パイプの後ろの cut が成功するので、結果にエラーの印が付かない
+        failed = f"{MERGE} -F commit_message=@/nai/msg.txt | cut -c1-300"
+        code, out = self.after_event(failed, "open /nai/msg.txt: no such file or directory\n")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.after_event(failed, '{"message":"Head branch was modified","status":"409"}')[0], 0)
+
+    def test_a_push_or_a_done_merge_after_the_event_still_blocks(self):
+        for cmd, res in (("git push origin HEAD", "ok"),
+                         (MERGE, '{"sha":"abc","merged":true,"message":"Pull Request successfully merged"}'),
+                         # 同じコマンドの中で push か別の書き込みをしていれば、マージが失敗しても中身は変わっている
+                         (f"git push origin HEAD; {MERGE} | cut -c1-300", "gh: Method Not Allowed (HTTP 405)"),
+                         (f"{MERGE} | cut -c1-300; gh api -X PUT repos/Owner/Repo/pulls/12/update-branch", "gh: Method Not Allowed (HTTP 405)")):
+            code, out = self.after_event(cmd, res)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("通知のあとに push している", out)
+
+    def test_the_short_read_passes_when_every_check_is_listed_and_clear(self):
+        code, out = self.read_runs(short(*[self.OK] * 14))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read_runs(short(self.OK, ("completed", "skipped"), ("completed", "neutral")) + "Shell cwd was reset to /home/user/x")[0], 0)
+        # --jq の無い生の読みは、これまでどおり通る
+        self.assertEqual(self.read_runs(runs(self.OK, self.OK), RUNS.format(sha=SHA))[0], 0)
+
+    def test_the_short_read_blocks_when_a_check_is_bad_or_missing(self):
+        for bad in (short(self.OK, ("completed", "failure")), short(self.OK, ("in_progress", "")), short(self.OK, ("completed", "cancelled")),
+                    short(*[self.OK] * 13, total=14), short(*[self.OK] * 100, total=101), "14\n", "",
+                    "<persisted-output>\nOutput too large (48.9KB). Full output saved to: /x/y.txt\n\nPreview (start and end):\n" + short(self.OK)):
+            self.assertEqual(self.read_runs(bad)[0], 2, bad)
+
+    def test_only_the_exact_short_command_is_read(self):
+        good = short(self.OK, self.OK)
+        for cmd in (SHORT + " | sed s/failure/success/", SHORT.replace(".conclusion]", '"success"]'), SHORT.replace(SHA, "1" * 40),
+                    SHORT.replace("Owner/Repo", "Owner/Other"), "echo 1; " + SHORT, SHORT + " # x"):
+            self.assertEqual(self.read_runs(good, cmd)[0], 2, cmd)
+
+    def test_the_block_message_shows_a_command_the_gate_accepts(self):
+        code, out = self.pre([user("マージして")])
+        self.assertEqual(code, 2)
+        self.assertIn(SHORT.replace(SHA, "<head の sha>"), out)
+
+
 class Prompt(unittest.TestCase):
     def test_cancelled_is_announced_as_failed(self):
         code, out = run_hook("ci_prompt.py", {"prompt": 'kind="check_suite.completed" "conclusion": "cancelled"'})

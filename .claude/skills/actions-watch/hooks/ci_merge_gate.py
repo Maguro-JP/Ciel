@@ -118,7 +118,9 @@ def main() -> int:
     why = "通知がまだ無い" if not last else ("通知のあとに push している" if last.get("stale") else f"最後の通知が「{last['status']}」")
     print(f"PR #{n} の Actions が終わって通った通知が無い（{why}）。subscribe_pr_activity で購読し、完了の通知を待ってからマージする。"
           f"Actions の無いリポジトリなら、gh api repos/{repo}/commits/<head の sha>/check-runs を --jq なしで読み、0 件か全部 success・skipped なら、"
-          "マージに -f sha=<その sha> を付ける（actions-watch）", file=sys.stderr)
+          "マージに -f sha=<その sha> を付ける。"
+          f"check が多くて出力が長いときは、gh api 'repos/{repo}/commits/<head の sha>/check-runs?per_page=100' --jq '{ci_state.SHORT_JQ}' だけを、パイプなしで動かして読む（actions-watch）",
+          file=sys.stderr)
     return 2
 
 
