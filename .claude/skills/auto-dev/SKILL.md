@@ -338,7 +338,7 @@ TODO がないだけでは止まらない。上の観点でコードベースを
 - サイクルの終わりに `python3 .claude/skills/handoff-talk/scripts/handoff.py write` で、控えと今の状態を専用のブランチに写す（handoff-talk。コンテナが替わっても、次のセッションが次の一手から続けられる。続きをしないときは `--release`）
 - 再開したら、調べ直さずに控えの「次の一手」から続ける（セッションの始めに、フック `hooks/limit_gate.py` が控えを見せる）。終わったら `checkpoint.py clear`
 - エージェントが途中で止まったら、立て直さない。その作業の木の `git status` と `git diff` と `checkpoint.py show --root <作業の木>` を読んで親が引き取る。上限が戻っていれば、SendMessage で続きをさせてもよい（戻るのを待たない）
-- 上限で止まった知らせを受けると、`hooks/limit_gate.py` が状態を rejected と覚える。覚えた状態を信じるのは 60 分だけ（上限は、知らせにある戻る時刻より前に戻ることがある）。
+- 上限で止まった知らせを受けると、`hooks/limit_gate.py` が状態を rejected と覚える。当てるのは、ハーネスが書いた形（終わっていない task-notification の中の文と、`error type rate_limit` か `HTTP 429` のある行）だけで、エージェントの報告が引用した、ほかのセッションの知らせには当てない。覚えた状態を信じるのは 60 分だけ（上限は、知らせにある戻る時刻より前に戻ることがある）。
   そのあいだ、自律のサイクルの Agent と create_session の呼び出しはフックが止めるので、親が自分で実装を続ける（待たない）。ユーザーが指示した作業の呼び出しは止めず、注意を 1 行出して通す。
   `get_session` を読み直して `rate_limit_info.status` が allowed か allowed_warning なら、`checkpoint.py limit <状態>` で解く
 
