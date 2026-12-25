@@ -180,8 +180,18 @@ def _js_call_args(lines, i, start) -> str:
     return "".join(out)
 
 
+# 正規表現のリテラルに続く「.」（/…/.exec( と /…/gm.exec( の前）。割り算の / と取り違えないよう、始まりの / は、式の始まる所にある物だけを見る
+JS_REGEX_DOT = re.compile(r"(?:^|[=(,:;\[!&|?{+\-*%<>~^]|\b(?:return|typeof|case|await|yield|void|in|of|else|do)\b)\s*"
+                          r"/(?![*/])(?:[^/\\\[]|\\.|\[(?:[^\]\\]|\\.)*\])+/[dgimsuvy]*\s*\??\.\s*$")
+
+
 def sev_shell_js(lines, i, m):
     line = lines[i]
+    while JS_REGEX_DOT.search(line, max(0, m.start() - 1000), m.start()):
+        # RegExp の exec なので数えない。同じ行の後ろに本物の exec があるかもしれないので、次の呼び出しを見る
+        m = m.re.search(line, m.end())
+        if not m:
+            return None
     before = line[max(0, m.start() - 200):m.start()]  # 呼び出しの前だけ（1 行が何 MB もある配布物で遅くしない）
     args = _js_call_args(lines, i, m.end()).lstrip()  # 引数は次の行以降に続くことがある
     arg = args[:200]

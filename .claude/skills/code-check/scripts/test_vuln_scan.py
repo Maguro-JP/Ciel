@@ -138,6 +138,19 @@ class Patterns(unittest.TestCase):
                     "db.exec('SELECT ' + x)"):
             self.assertEqual(v02("a.js", src), ["注意"], src)
 
+    def test_js_exec_of_a_regex_literal_is_not_child_process(self):
+        # 正規表現のリテラルの .exec( は RegExp の物。リテラルの中の記号を、文字列の組み立てと読んで重大にしていた（B-119）
+        head = "const { exec, execSync } = require('child_process')\n"
+        for call in (r"const item = /^\s*-\s+(.*)$/.exec(line);", "const m = /(a+)$/i.exec(line)", "while ((m = /[/'\"]+(.*)$/gm.exec(text))) {",
+                     "return /a$/.exec(`${x}`)", "const f = (s) => /a\\/b$/u.exec(s)", "/a$/.exec(x) || /b$/.exec(x)"):
+            for src in (call, head + call):
+                self.assertEqual(v02("a.js", src), [], src)
+        # 本物の exec は重大のまま。同じ行の前に正規表現の .exec( があっても、割り算とコメントの / が前にあっても見逃さない
+        for call in ("exec('rm -rf ' + p)", "exec(`rm ${p}`)", "execSync(\"rm \" + p)", "if (/^a$/.exec(p)) exec('rm -rf ' + p)",
+                     "/a/.exec(p); execSync(`rm ${p}`)", "x = a / b / exec(`rm ${p}`)", "x = a /b/g.exec(`rm ${p}`)", "cp /* a */.exec(`rm ${p}`)"):
+            self.assertEqual(v02("a.js", head + call), ["重大"], call)
+        self.assertEqual(v02("a.js", head + "const m = re.exec(line)"), ["注意"])  # 変数に入れた正規表現は、これまでの判定のまま
+
     def test_ignore_marker(self):
         src = "subprocess.run(cmd, sh" + "ell=True)  # code-check: ignore"
         self.assertEqual(vuln_scan.scan_text("a.py", src), [])
