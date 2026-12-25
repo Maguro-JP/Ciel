@@ -5,6 +5,9 @@
 戻ると、テストが落ちている間、止めた直後にまた止める。見分けは、入力の JSON の書き方（空白、改行）で変わっては
 いけないので、書き方を変えて渡す。偽のとき・読めない入力のときにテストを流さなくなると、落ちたテストを黙って
 通すので、流すことも見る。
+
+もう 1 つは、既にある CLAUDE.md に「## ユーザーの決めたこと」の節が無いことを「手でやること」に出すこと。
+節が無いと skill-sync の rules_sync.py は何も写さないので、黙っていると、決まりが入らないまま土台を置いたことになる。
 """
 
 import json
@@ -69,6 +72,54 @@ class GeneratedTestHook(unittest.TestCase):
                 code, err = self.feed(raw)
                 self.assertEqual(code, 2)
                 self.assertIn("[make test]", err)
+
+
+class RulesSectionNote(unittest.TestCase):
+    NOTE = "CLAUDE.md に「## ユーザーの決めたこと」の節が無い"
+
+    def place(self, claude_md):
+        """CLAUDE.md（None なら無し）のあるリポジトリに土台を置き、「手でやること」から後ろと、置いたあとの CLAUDE.md を返す。"""
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            repo = tmp / "repo"
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True, env=env)
+            if claude_md is not None:
+                (repo / "CLAUDE.md").write_bytes(claude_md.encode("utf-8"))
+            # 外に出ない（GeneratedTestHook と同じ）
+            (tmp / "bin").mkdir()
+            (tmp / "bin" / "gh").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (tmp / "bin" / "gh").chmod(0o755)
+            (tmp / "no-ciel").mkdir()
+            env.update(CIEL=str(tmp / "no-ciel"), PATH=str(tmp / "bin") + os.pathsep + env.get("PATH", ""))
+            r = subprocess.run(["bash", str(BOOTSTRAP), str(repo)], capture_output=True, text=True, env=env, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("手でやること:", r.stdout)
+            return r.stdout.split("手でやること:", 1)[1], (repo / "CLAUDE.md").read_bytes().decode("utf-8")
+
+    def test_tells_when_the_existing_claude_md_has_no_section(self):
+        # rules_sync.py が節と読まない形。どれも決まりが写らないので、知らせる
+        for name, text in {
+            "節が無い": "# 決まり\n\nwork-style を読む\n",
+            "本文に語が出るだけ": "# 決まり\n\n下の「## ユーザーの決めたこと」を見る\n",
+            "見出しの段が違う": "# 決まり\n\n### ユーザーの決めたこと\n\n- 決まり\n",
+            "見出しに続きがある": "# 決まり\n\n## ユーザーの決めたこと（追記）\n\n- 決まり\n",
+        }.items():
+            with self.subTest(name):
+                notes, after = self.place(text)
+                self.assertEqual(notes.count(self.NOTE), 1, notes)
+                self.assertIn("rules_sync.py", notes)
+                self.assertEqual(after, text)  # 在るファイルは書き換えない
+
+    def test_stays_quiet_when_the_section_is_there(self):
+        for name, text in {
+            "節がある": "# 決まり\n\n## ユーザーの決めたこと\n\n- 決まり\n\n## 次\n",
+            "節が空": "## ユーザーの決めたこと\n",
+            "改行が CRLF": "# 決まり\r\n\r\n## ユーザーの決めたこと\r\n\r\n- 決まり\r\n",
+            "CLAUDE.md を今回置いた": None,
+        }.items():
+            with self.subTest(name):
+                self.assertNotIn(self.NOTE, self.place(text)[0])
 
 
 if __name__ == "__main__":

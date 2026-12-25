@@ -59,6 +59,9 @@ fi
 if [ -f "$dest/CLAUDE.md" ]; then
   kept+=("CLAUDE.md（既にある）")
   grep -q "work-style" "$dest/CLAUDE.md" || notes+=("CLAUDE.md に「作業を引き受けたら work-style を読む」が無い。手で足す")
+  # rules_sync.py は、この見出しの行が無いと何も写さずに終わる。黙っていると、決まりが入らないままになる。見分けは rules_sync.py と同じ形にする
+  python3 -c 'import re, sys; sys.exit(0 if re.search(r"^## ユーザーの決めたこと\n", open(sys.argv[1], encoding="utf-8", errors="replace").read(), re.M) else 1)' "$dest/CLAUDE.md" \
+    || notes+=("CLAUDE.md に「## ユーザーの決めたこと」の節が無い。節を足してから skill-sync の rules_sync.py --apply を掛ける（節が無いと、決まりは写らない）")
 else
   cp "$tpl/CLAUDE.md" "$dest/CLAUDE.md"; placed+=("CLAUDE.md")
 fi
