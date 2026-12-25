@@ -28,7 +28,7 @@ placed=(); kept=(); notes=()
 [ -d "$dest/.git" ] || { echo "$dest は git リポジトリではありません" >&2; exit 1; }
 
 # --- 検査とテストのコマンドを推定する -------------------------------
-checks=(); tests=(); lang=""
+checks=(); tests=(); lang=""; pytests=""
 if [ -f "$dest/package.json" ]; then
   lang=node
   has_script() { python3 - "$dest/package.json" "$1" <<'PY'
@@ -39,11 +39,16 @@ PY
   has_script lint      && checks+=("npm run lint")
   has_script typecheck && checks+=("npm run typecheck")
   has_script test      && tests+=("npm test")
+  # Python の試験の動かし方を package.json に決めているリポジトリでは、それを使う。下の推定（pytest）で動かすと、
+  # 決めてある道具（unittest など）で通る試験が、入っていない道具のせいで落ちる
+  for name in test:py test:python; do
+    if has_script "$name"; then tests+=("npm run $name"); pytests=declared; break; fi
+  done
 fi
 if [ -f "$dest/pyproject.toml" ] || [ -f "$dest/pytest.ini" ] || [ -d "$dest/tests" ]; then
   lang="${lang:-python}"
   if [ -f "$dest/ruff.toml" ] || grep -qs '\[tool.ruff' "$dest/pyproject.toml"; then checks+=("ruff check ."); fi
-  tests+=("python3 -m pytest -q")
+  [ "$pytests" = declared ] || tests+=("python3 -m pytest -q")
 fi
 if [ -f "$dest/go.mod" ]; then
   lang="${lang:-go}"; checks+=("go vet ./..."); tests+=("go test ./...")

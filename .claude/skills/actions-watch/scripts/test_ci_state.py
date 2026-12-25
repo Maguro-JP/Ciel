@@ -666,6 +666,30 @@ class Stamp(unittest.TestCase):
         self.assertIn("precheck", out)
         self.assertEqual(self.merge(cwd, sha, tempfile.mkdtemp())[0], 2)
 
+    def test_a_merge_without_the_head_is_checked_at_the_notified_or_read_head(self):
+        # マージに先頭を書かなくても、根拠にした通知の先頭か、記録の中で読んだ PR の先頭で、precheck の記録を見る
+        # （書かないだけで、PR を作ったあとに足したコミットを、検査なしで入れられた）
+        cwd, sha = self.tree()
+        done = user(event("check_suite.completed", sha=sha))
+        read = [bash("toolu_p", "gh api repos/Owner/Repo/pulls/12 --jq .head.sha"), tool_result("toolu_p", sha),
+                bash("toolu_r", RUNS.format(sha=sha)), tool_result("toolu_r", NONE)]
+
+        def merge(state, lines, tool="Bash", said="続けて", where=cwd):
+            inp = {"command": MERGE} if tool == "Bash" else {"owner": "Owner", "repo": "Repo", "pullNumber": 12}
+            return run_hook("ci_merge_gate.py", {"tool_name": tool, "tool_input": inp, "cwd": where,
+                                                 "transcript_path": write([user(said), *lines, bash("toolu_m", MERGE)])}, PR_GATE_STATE=state)
+
+        for name, lines, tool in (("通知の先頭", [done], "Bash"), ("MCP のマージ", [done], "mcp__github__merge_pull_request"), ("読んだ先頭", read, "Bash")):
+            self.assertEqual(merge(stamp(sha), lines, tool)[0], 0, name)
+            code, out = merge(stamp("0" * 40), lines, tool)
+            self.assertEqual(code, 2, name)
+            self.assertIn(sha[:7], out)
+            self.assertEqual(merge(tempfile.mkdtemp(), lines, tool)[0], 2, name)
+        # 人がそのマージを言っているとき、手元にそのリポジトリの木が無いとき、先頭がどこからも分からないときは、今までどおり止めない
+        self.assertEqual(merge(tempfile.mkdtemp(), [done], said="PR #12 をマージして")[0], 0)
+        self.assertEqual(merge(tempfile.mkdtemp(), [done], where=tempfile.mkdtemp())[0], 0)
+        self.assertEqual(merge(tempfile.mkdtemp(), [assistant("🔵 PR #12 は Actions は無いリポジトリです")])[0], 0)
+
     def test_human_word_and_acknowledged_failure_are_not_blocked(self):
         cwd, sha = self.tree()
         self.assertEqual(self.merge(cwd, sha, tempfile.mkdtemp(), said="PR #12 をマージして")[0], 0)  # 人の一言は、検査の記録より上

@@ -31,7 +31,7 @@ Ciel が手元にあるなら `CIEL=/path/to/Ciel` を付けると clone を省�
 
 | 見つけたもの | 検査 | テスト |
 |---|---|---|
-| `package.json` の scripts | `npm run lint`, `npm run typecheck` | `npm test` |
+| `package.json` の scripts | `npm run lint`, `npm run typecheck` | `npm test`。`test:py` か `test:python` があれば `npm run <その名前>`（下の行の pytest の推定は使わない） |
 | `pyproject.toml`, `pytest.ini`, `tests/` | `ruff check .`（設定があれば） | `python3 -m pytest -q` |
 | `go.mod` | `go vet ./...` | `go test ./...` |
 | `Cargo.toml` | `cargo check` | `cargo test` |

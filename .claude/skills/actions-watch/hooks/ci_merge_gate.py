@@ -115,12 +115,15 @@ def main() -> int:
     no_actions = ci_state.says_no_actions(st, int(n))
     last = {} if no_actions else ci_state.latest(st, int(n), repo)
     other = bool(last) and ci_state.other_head(last, sha)
-    if no_actions or (last and last["status"] == "通った" and not last.get("stale") and not other) or ci_state.checks_clear(st, int(n), repo, sha):
+    fresh = bool(last) and last["status"] == "通った" and not last.get("stale") and not other
+    if no_actions or fresh or ci_state.checks_clear(st, int(n), repo, sha):
         # Actions が通っていても、その先頭で precheck を動かしていなければ、検査していない物が入る（PR を作ったあとに足したコミット）。
         # 人がその PR のマージを言っているときは、人の一言が検査の記録より上なので止めない
-        why = "" if said else unchecked(repo, sha, cwd, cmd)
+        # マージに先頭を書いていないときは、根拠にした通知の先頭か、記録の中で読んだ PR の先頭で見る（書かないだけで、記録の検査を外れられた）
+        head = sha or (str(last.get("sha") or "") if fresh else "") or ci_state.read_head(st, int(n), repo)
+        why = "" if said else unchecked(repo, head, cwd, cmd)
         if why:
-            print(f"PR #{n} の先頭（{sha[:7]}）で precheck が通った記録が無い（{why}）。その先頭で precheck.py を動かしてからマージする（verify-before-done）",
+            print(f"PR #{n} の先頭（{head[:7]}）で precheck が通った記録が無い（{why}）。その先頭で precheck.py を動かしてからマージする（verify-before-done）",
                   file=sys.stderr)
             return 2
         return 0

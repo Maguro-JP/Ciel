@@ -413,6 +413,13 @@ def pull_head(read: dict) -> str:
     return text if read["jq"].strip("'\"") == ".head.sha" and HEX.fullmatch(text) else ""
 
 
+def read_head(state: dict, pr_number: int, repo: str) -> str:
+    """記録の中で最後に読んだ、その PR の head の sha（gh api repos/<o>/<r>/pulls/<n>）。読んでいなければ空。"""
+    key = repo.lower()
+    heads = [pull_head(r) for r in state.get("reads", []) if r["kind"] == "pull" and r["repo"].lower() == key and r["ref"] == str(pr_number)]
+    return next((h for h in reversed(heads) if h), "")
+
+
 def checks_clear(state: dict, pr_number: int, repo: str, sha: str = "") -> bool:
     """その PR の head の check-runs を記録の中で読み、動いている・落ちた check が無かったか（Actions の無いリポジトリの根拠）。
 

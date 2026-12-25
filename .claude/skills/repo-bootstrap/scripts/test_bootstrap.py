@@ -74,6 +74,45 @@ class GeneratedTestHook(unittest.TestCase):
                 self.assertIn("[make test]", err)
 
 
+class InferredTests(unittest.TestCase):
+    """止まる前に走るテストのコマンドの推定。そのリポジトリが動かし方を決めていれば、それを使う。"""
+
+    def hook(self, scripts):
+        """package.json（scripts）と tests/ のあるリポジトリに土台を置き、置かれた test.sh の文を返す。"""
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            repo = tmp / "repo"
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True, env=env)
+            (repo / "package.json").write_text(json.dumps({"name": "x", "scripts": scripts}), encoding="utf-8")
+            (repo / "tests").mkdir()
+            # 外に出ない（GeneratedTestHook と同じ）
+            (tmp / "bin").mkdir()
+            (tmp / "bin" / "gh").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (tmp / "bin" / "gh").chmod(0o755)
+            (tmp / "no-ciel").mkdir()
+            env.update(CIEL=str(tmp / "no-ciel"), PATH=str(tmp / "bin") + os.pathsep + env.get("PATH", ""))
+            r = subprocess.run(["bash", str(BOOTSTRAP), str(repo)], capture_output=True, text=True, env=env, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            return (repo / ".claude" / "hooks" / "test.sh").read_text(encoding="utf-8")
+
+    def test_a_python_runner_declared_in_package_json_wins_over_the_guess(self):
+        # tests/ があるだけで pytest と推定し、unittest で動かすと決めてあるリポジトリの試験を、入っていない道具で落とした
+        for name in ("test:py", "test:python"):
+            with self.subTest(name):
+                text = self.hook({"test": "vitest run", name: "python3 -m unittest discover -s tests -t ."})
+                self.assertIn("out=$(npm test 2>&1)", text)
+                self.assertIn(f"out=$(npm run {name} 2>&1)", text)
+                self.assertNotIn("pytest", text)
+
+    def test_the_guess_stays_when_nothing_is_declared(self):
+        for name, scripts in {"test だけ": {"test": "vitest run"}, "似た名前": {"test": "vitest run", "test:pyramid": "node x.js"}, "scripts が空": {}}.items():
+            with self.subTest(name):
+                text = self.hook(scripts)
+                self.assertIn("out=$(python3 -m pytest -q 2>&1)", text)
+                self.assertNotIn("npm run test:py", text)
+
+
 class RulesSectionNote(unittest.TestCase):
     NOTE = "CLAUDE.md に「## ユーザーの決めたこと」の節が無い"
 
