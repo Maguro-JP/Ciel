@@ -5,8 +5,12 @@
 
 | 題 | 段 | 技術の場所 | 日付 |
 |---|---|---|---|
+| [スキルが呼ばれない原因（一覧の枠、名前だけの知らせ、まとめ直し）と、場面で呼ばせるフック](2026-12-26-skills-not-invoked.md) | 実装 | `.claude/skills/skill-master/hooks/teach.py` | 2026-12-26 |
+| [複数の AI や人が同時に作業しても、互いの作業を壊さない（見えない相手を見えるようにし、相手の物があるときだけ止める）](2026-12-13-note-53256973.md) | 実装 | `.claude/skills/work-together/scripts/wtlib.py` | 2026-12-13 |
+| [エージェントの消費は「往復の数 × 文脈の大きさ」で増える（記録から測って、フックで予算を掛ける）](2026-12-12-agent-budget.md) | 実装 | `.claude/skills/token-efficiency/scripts/agent_cost.py` | 2026-12-12 |
 | [AI どうしの引き継ぎと連絡は、専用のブランチに 1 通 1 ファイルで置き、作業の木に触らずに読み書きする](2026-12-12-handoff-talk.md) | 実装 | `.claude/skills/handoff-talk/scripts/htstore.py` | 2026-12-12 |
 | [帳簿のバグを REST で Issue に残し、二重に作らず、失敗を作ったように見せない](2026-12-12-rest-issue.md) | 実装 | `.claude/skills/auto-dev/scripts/issues.py` | 2026-12-12 |
+| [スキルを、Claude Code のほかの AI のツールでも使えるようにする（.agents/skills のリンクと AGENTS.md の節）](2026-12-12-skills-for-other-tools.md) | 実装 | `.claude/skills/skill-sync/scripts/other_tools.py` | 2026-12-12 |
 | [古い決まりのルーティンの文を機械で直し、直すまで Stop で差し戻す（PostToolUse の入力の形と、フックが動いた跡）](2026-12-12-stop-posttooluse.md) | 実装 | `.claude/skills/long-dev/scripts/routine_fix.py` | 2026-12-12 |
 | [エージェントの終わりにも検査を掛ける（報告は SubagentHandback で届き、SubagentStop には入らない）](2026-12-12-subagent-stop.md) | 実装 | `.claude/skills/verify-before-done/hooks/agent_report.py` | 2026-12-12 |
 | [CI の lint を手元で同じ引数で流し、分かれ目から増えた指摘だけで落とす](2026-12-05-ci-lint.md) | 実装 | `.claude/skills/verify-before-done/scripts/ci_lint.py` | 2026-12-05 |
