@@ -114,7 +114,7 @@ class Scenes(Base):
         sync = ".claude/skills/skill-sync/scripts/sync.py"
         tell = [(f"python3 {sync} /x --apply", "skill-sync"), (f"cd /x && python3 -I {sync} /y", "skill-sync"),
                 ("{ python3 " + sync + ' /x --apply; echo "exit=$?"; } > /x/log 2>&1', "skill-sync"), (f"OUT=$(python3 {sync} /x)", "skill-sync"),
-                (f"./{sync} /x", "skill-sync"), (f"FOO=1 /usr/bin/python3.12 /home/u/Ciel/{sync} x", "skill-sync"), (f"bash {sync}", "skill-sync"),
+                (f"./{sync} /x", "skill-sync"), (f"FOO=1 /usr/bin/python3.12 /srv/Ciel/{sync} x", "skill-sync"), (f"bash {sync}", "skill-sync"),
                 (f"timeout 600 python3 {sync} /x", "skill-sync"), (f"for r in a b; do python3 {sync} $r --apply; done", "skill-sync"),
                 ("gh api repos/o/r/pulls -f title='a b' -f head=x -f base=main", "solo-pr-flow"), ("cd /x && gh api repos/o/r/pulls --input b.json", "solo-pr-flow"),
                 ("gh pr create --title x", "solo-pr-flow"), ("gh api -X PUT repos/o/r/pulls/5/merge -f merge_method=squash", "solo-pr-flow"),
