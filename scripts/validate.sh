@@ -117,6 +117,24 @@ if [ -f .claude/skills/docs-upkeep/scripts/docs_check.py ]; then
   if [ "$code" -ne 0 ]; then err "README や docs が今のリポジトリと合っていない（docs-upkeep の docs_check.py で見る）"; else echo "  $(printf '%s\n' "$out" | tail -1)"; fi
 fi
 
+# スキルは、あるだけでは使われない。地図（どの段のスキルか）と場面の表と、知らせるフックの登録が、今のリポジトリに合っているかを見る。
+# フックの登録が無いと知らせが出ないので誤り、地図に無いスキルは「ほか」に出るので注意にする（skill-master）
+echo
+echo "== スキルの地図 =="
+if [ -f .claude/skills/skill-master/scripts/skills.py ]; then
+  out="$(python3 .claude/skills/skill-master/scripts/skills.py check 2>&1)"
+  while IFS= read -r line; do
+    case "$line" in
+      "❌ "*) err "${line#❌ }" ;;
+      "🟡 文脈をまとめ直した"*) echo "  $line" ;;
+      "🟡 "*) warn "${line#🟡 }" ;;
+      *) if [ -n "$line" ]; then echo "  $line"; fi ;;
+    esac
+  done <<EOF
+$out
+EOF
+fi
+
 echo
 echo "== 秘密情報 =="
 patterns=(

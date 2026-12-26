@@ -221,6 +221,7 @@ PR と CI
 |---|---|
 | [`skill-sync`](.claude/skills/skill-sync/) | Ciel のスキルをリポジトリに取り込む。差分があるものだけ入れ替える |
 | [`skill-audit`](.claude/skills/skill-audit/) | 既存スキルを「発動しない / 誤爆する / 肥大化 / 干渉」で診断する |
+| [`skill-master`](.claude/skills/skill-master/) | スキルがあること・使えること・どんなスキルがあってどう使うかを AI に知らせ、場面で呼ばせ、使い方を忘れさせない。フックが、場面に当たるのにまだ呼んでいないスキルを、一覧では切れている description の全文と一緒に 1 回知らせ、呼んだ物を控えて、文脈をまとめ直したあとに知らせる。使われ方は、週 1 回の skill-upkeep が数える |
 | [`skill-request`](.claude/skills/skill-request/) | どのセッションからでも、そのリポジトリの docs/reports/skill-requests.md にスキルの要請を書き、Ciel が集めて作る・配る・状態を書き戻す |
 | [`handoff-talk`](.claude/skills/handoff-talk/) | AI どうしが、リポジトリの専用のブランチ claude/handoff-talk を通して、引き継ぎと連絡を読み書きする。作業の木には触らない。main に入っていない作業のブランチが残っていれば知らせる。ほかの AI のツールも、ブランチの README と AGENTS.md の節から参加できる |
 | [`work-together`](.claude/skills/work-together/) | 複数の AI や人が、同じリポジトリで同時に作業しても、互いの作業を壊さない。始める前にだれが動いているかを見て作業を宣言し、フックが、人や AI の物を巻き込む・捨てる・上書きする・消す操作を、相手の物があるときだけ止める |
