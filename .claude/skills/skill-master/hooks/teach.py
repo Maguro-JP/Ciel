@@ -58,6 +58,8 @@ READ_CMD = re.compile(r"\b(?:cat|head|tail|less|more|nl|bat|awk|grep|rg|sed)\b(?
 HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_]\w*)\1[^\n]*\n")   # ヒアドキュメントの始まりの行
 GIT_ARG = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env")   # 値を 1 つ取る git の引数
 PRINTS = ("echo", "printf")   # 引数を出すだけのコマンド（引数の中の git を、呼び出しと読まない）
+LEAD = ("{", "}", "!", "then", "do", "else", "elif", "if", "while", "until", "time", "nohup", "exec", "command", "sudo", "env")   # プログラムの前に置く語
+RUNNER = re.compile(r"(?:\S*/)?(?:python[\d.]*|bash|sh|zsh|node)")   # スクリプトを動かす起動役（場面は、動かされるスクリプトの側から読む）
 FIRED = re.compile(r"This task fired at|Fired by routine|origin: scheduled trigger")
 INTRO = "スキル: 場面に当たる物は、作業の前に Skill ツールで呼ぶ（Read で読むと、まとめ直しで消える。使い方は skill-master）"
 
@@ -170,16 +172,55 @@ def from_table(prompt: str, have: list) -> list:
     return named(r.stdout or "", have)
 
 
-def git_subs(cmd: str) -> list:
-    """コマンドの中の、git の呼び出しのサブコマンドの名前。シェルの語に分けてから読む
-    （引用符の中の語と、コミットメッセージの中の語を、コマンドと読まない）。"""
+def shell_words(cmd: str) -> list:
+    """コマンドを、シェルの語に分ける（引用符の中の語と、コミットメッセージの中の語を、コマンドと読まないため）。"""
     cmd = cmd.replace("\\\n", " ").replace("\n", " ; ")   # 行の続きをつなぎ、行の終わりを、コマンドの区切りにする
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
         lex.whitespace_split = True
-        words = list(lex)
+        return list(lex)
     except ValueError:   # 閉じていない引用符。語に分けられないときは、空白で分ける（知らせる側に倒す）
-        words = cmd.split()
+        return cmd.split()
+
+
+def runs(words: list) -> list:
+    """コマンドの中の、動かす物 1 つずつ（プログラムと引数を、空白 1 つでつないだ文）。プログラムの前に置く語、環境変数の代入、
+    リダイレクトの先、スクリプトを動かす起動役（python3、bash）は除く。場面の正規表現は、この文の先頭から当てる
+    （読むだけのコマンドの引数に出たスクリプトの名前を、動かす物と読まない。grep の引数の名前で、配布の場面を知らせた例がある）。"""
+    cmds, cur, target = [], [], False
+    for w in words:
+        if target:                                    # リダイレクトの先（ファイルの名前）
+            target = False
+        elif w and not re.search(r"[^();<>|&]", w):
+            if re.fullmatch(r"[<>&]*[<>][<>&]*", w):   # リダイレクトは、コマンドを区切らない
+                target = True
+            else:
+                cmds.append(cur)
+                cur = []
+        else:
+            cur.append(w)
+    out = []
+    for c in cmds + [cur]:
+        i = 0
+        while i < len(c) and (c[i] in LEAD or re.fullmatch(r"\w+=.*", c[i])):
+            i += 1
+        if i < len(c) and c[i] == "timeout":           # timeout 60 <コマンド>
+            i += 1
+            while i < len(c) and (c[i].startswith("-") or re.fullmatch(r"[\d.]+[smhd]?", c[i])):
+                i += 1
+        if i < len(c) and RUNNER.fullmatch(c[i]):
+            j = i + 1
+            while j < len(c) and re.fullmatch(r"-[A-Za-z]+", c[j]) and not re.search(r"[cm]", c[j]):   # -c と -m は、スクリプトを動かす形ではない
+                j += 1
+            if j < len(c) and not c[j].startswith("-"):
+                i = j
+        if i < len(c) and c[i] not in PRINTS:
+            out.append(" ".join(c[i:]))
+    return out
+
+
+def git_subs(words: list) -> list:
+    """コマンドの中の、git の呼び出しのサブコマンドの名前（語に分けたあとの並びから読む）。"""
     out, first, i = [], "", 0
     while i < len(words):
         w = words[i]
@@ -219,13 +260,16 @@ def scene_hits(tool: str, inp: dict) -> list:
     """これからの呼び出しに当たる場面。[(場面, [スキル, ...]), ...]"""
     cmd = shell_cmd(tool, inp)
     path = str(inp.get("file_path") or inp.get("notebook_path") or "") if tool in WRITE else ""
-    subs = git_subs(cmd) if cmd else []
+    words = shell_words(cmd) if cmd else []
+    subs, ran = git_subs(words), runs(words)
     out = []
     for kind, pat, scene, names in sk.scenes():
         if kind == "git":
             hit = any(pat.fullmatch(s) for s in subs)
+        elif kind == "cmd":
+            hit = any(pat.match(r) for r in ran)
         else:
-            text = {"cmd": cmd, "file": path, "tool": tool}[kind]
+            text = {"file": path, "tool": tool}[kind]
             hit = bool(text and pat.search(text))
         if hit:
             out.append((scene, names))

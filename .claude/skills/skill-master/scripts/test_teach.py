@@ -42,7 +42,8 @@ def make_repo(tmp: Path, skills: dict, table: str = "") -> Path:
 
 
 class Base(unittest.TestCase):
-    SKILLS = {"scheduler": "定期実行（Routine）を作る・見る・止めるとき。" + LONG, "solo-pr-flow": "PR を作る前からマージまで。", "tidy": "散らかさない。"}
+    SKILLS = {"scheduler": "定期実行（Routine）を作る・見る・止めるとき。" + LONG, "solo-pr-flow": "PR を作る前からマージまで。", "tidy": "散らかさない。",
+              "skill-sync": "スキルを取り込む・更新するとき。"}
     TABLE = ""
 
     def setUp(self):
@@ -103,6 +104,28 @@ class Scenes(Base):
         for i, cmd in enumerate(tell):
             out = self.said(self.run_hook("PreToolUse", session_id=f"t{i}", tool_name="Bash", tool_input={"command": cmd}))
             self.assertIn("solo-pr-flow", out, cmd)
+        for i, cmd in enumerate(quiet):
+            out = self.said(self.run_hook("PreToolUse", session_id=f"q{i}", tool_name="Bash", tool_input={"command": cmd}))
+            self.assertEqual(out, "", cmd)
+
+    def test_commands_are_read_as_what_runs(self):
+        """コマンドの場面は、動かす物（プログラムと引数）に当てる。同じ物を動かす別の書き方で知らせ、読むだけのコマンドの引数、echo の文、
+        リダイレクトの先、python -c の文に名前が出るだけの形では黙る（偽の知らせは、本物の場面の知らせを消す）。"""
+        sync = ".claude/skills/skill-sync/scripts/sync.py"
+        tell = [(f"python3 {sync} /x --apply", "skill-sync"), (f"cd /x && python3 -I {sync} /y", "skill-sync"),
+                ("{ python3 " + sync + ' /x --apply; echo "exit=$?"; } > /x/log 2>&1', "skill-sync"), (f"OUT=$(python3 {sync} /x)", "skill-sync"),
+                (f"./{sync} /x", "skill-sync"), (f"FOO=1 /usr/bin/python3.12 /home/u/Ciel/{sync} x", "skill-sync"), (f"bash {sync}", "skill-sync"),
+                (f"timeout 600 python3 {sync} /x", "skill-sync"), (f"for r in a b; do python3 {sync} $r --apply; done", "skill-sync"),
+                ("gh api repos/o/r/pulls -f title='a b' -f head=x -f base=main", "solo-pr-flow"), ("cd /x && gh api repos/o/r/pulls --input b.json", "solo-pr-flow"),
+                ("gh pr create --title x", "solo-pr-flow"), ("gh api -X PUT repos/o/r/pulls/5/merge -f merge_method=squash", "solo-pr-flow"),
+                ("gh pr merge 5 --squash", "solo-pr-flow")]
+        quiet = [f"grep -n rules_sync {sync}", f"sed -n '1,20p' {sync}", f"cat {sync} | head -3", f"git log --oneline -- {sync}", f"ls -la {sync}",
+                 f"echo python3 {sync}", f"python3 -c 'print(\"{sync}\")'", f"python3 x.py > {sync}", f"wc -l {sync} && python3 -m pytest",
+                 "gh api repos/o/r/pulls --jq '.[].number'", "gh api 'repos/o/r/pulls?state=open'", "gh api repos/o/r/pulls/5/files",
+                 "grep -n 'gh api repos/o/r/pulls -f title=x' notes.md", "echo gh api -X PUT repos/o/r/pulls/5/merge", "grep -c pulls/5/merge log.txt"]
+        for i, (cmd, name) in enumerate(tell):
+            out = self.said(self.run_hook("PreToolUse", session_id=f"t{i}", tool_name="Bash", tool_input={"command": cmd}))
+            self.assertIn(name, out, cmd)
         for i, cmd in enumerate(quiet):
             out = self.said(self.run_hook("PreToolUse", session_id=f"q{i}", tool_name="Bash", tool_input={"command": cmd}))
             self.assertEqual(out, "", cmd)
