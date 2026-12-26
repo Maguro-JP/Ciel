@@ -61,6 +61,7 @@ PRINTS = ("echo", "printf")   # 引数を出すだけのコマンド（引数の
 LEAD = ("{", "}", "!", "then", "do", "else", "elif", "if", "while", "until", "time", "nohup", "exec", "command", "sudo", "env")   # プログラムの前に置く語
 RUNNER = re.compile(r"(?:\S*/)?(?:python[\d.]*|bash|sh|zsh|node)")   # スクリプトを動かす起動役（場面は、動かされるスクリプトの側から読む）
 FIRED = re.compile(r"This task fired at|Fired by routine|origin: scheduled trigger")
+NOTE = re.compile(r"<task-notification>.*?</task-notification>", re.S)   # 裏の処理の通知の包み（中の状態の語や説明を、ユーザーの一言と読まない）
 INTRO = "スキル: 場面に当たる物は、作業の前に Skill ツールで呼ぶ（Read で読むと、まとめ直しで消える。使い方は skill-master）"
 
 
@@ -385,7 +386,9 @@ def on_start(ev: dict) -> str:
 
 
 def on_prompt(ev: dict, st: dict) -> str:
-    text = str(ev.get("prompt") or "")
+    text = NOTE.sub(" ", str(ev.get("prompt") or ""))
+    if not text.strip():   # 通知だけの回（状態の語 pending で、同じ名前のスキルを知らせた例がある）
+        return ""
     have = sk.installed()
     m = re.match(r"\s*/([\w:-]+)", text)
     if m and m.group(1) in have:   # 「/名前」は、Claude Code が本文を入れる（プラグインの「x:名前」は、別のスキル）

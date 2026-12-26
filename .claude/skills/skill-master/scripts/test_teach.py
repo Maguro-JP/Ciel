@@ -162,6 +162,14 @@ class Prompts(Base):
         self.assertLessEqual(len(out), 300)   # 一言の横の差し込みには空きが少ない
         self.assertEqual(self.said(self.run_hook("UserPromptSubmit", prompt="scheduler で毎日回して")), "")
 
+    def test_machine_notifications_are_not_a_prompt(self):
+        """裏の処理の通知（task-notification の包み）は、ユーザーの一言ではない。包みの中の状態の語や説明に、スキルの名前と同じ語が出ても知らせない
+        （状態の pending で、同じ名前のスキルを知らせた例がある）。形は、実際の会話の記録で見た、包みだけの文。包みの外に書かれた一言は読む。"""
+        note = ("<task-notification>\n<task-type>queued-remote-notifications</task-type>\n<status>pending</status>\n"
+                "<summary>4 unread notifications</summary>\nscheduler tidy\n</task-notification>")
+        self.assertEqual(self.run_hook("UserPromptSubmit", prompt=note), "")
+        self.assertIn("scheduler", self.said(self.run_hook("UserPromptSubmit", prompt=note + "\nscheduler で毎日回して")))
+
     def test_slash_command_counts_as_called(self):
         """「/名前」で始まる一言は、Claude Code が本文を入れるので、呼んだ物として控える（そのあとの場面で知らせない）。
         プラグインのスキル（x:名前）は、名前が同じでも別のスキルなので、控えない。"""
