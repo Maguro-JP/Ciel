@@ -447,6 +447,8 @@ class BundledSemgrepRules(unittest.TestCase):
         exe = tools.find("semgrep")
         if not exe:
             self.skipTest("semgrep が無い")
+        bad = tools.broken("semgrep")  # 入っているのに動かない回を、JSON が読めない誤りにしない
+        self.assertFalse(bad, f"semgrep が動かない（{bad}）。入れ直し方: {tools.INSTALL_CMD}")
         rules = HERE.parent / "references" / "semgrep-rules.yml"
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "sample.js"
@@ -467,7 +469,10 @@ with open(os.environ["FAKE_SEMGREP_LOG"], "a", encoding="utf-8") as f:
 if os.environ.get("FAKE_SEMGREP_FAIL") == "1":
     sys.exit(2)
 seen = [a for a in args if a.endswith((".js", ".py")) and a != os.environ.get("FAKE_SEMGREP_SKIP")]
-print(json.dumps({"results": [], "errors": [], "paths": {"scanned": seen}}))
+hit = os.environ.get("FAKE_SEMGREP_HIT", "")
+results = [{"check_id": "rules.fake-sql", "path": hit.split(":")[0], "start": {"line": int(hit.split(":")[1])},
+            "extra": {"severity": "ERROR", "message": "fake"}}] if hit else []
+print(json.dumps({"results": results, "errors": [], "paths": {"scanned": seen}}))
 """
 
 
@@ -511,19 +516,25 @@ class SemgrepTargets(unittest.TestCase):
         self.assertEqual(self.sql(findings), {("min.js", "V10")})
 
     def test_files_semgrep_did_not_see_go_to_the_regex(self):
-        # semgrep が入っていると、JS は semgrep が見る物として、正規表現を掛けない。semgrep が失敗した回と、
-        # semgrep が見なかったファイル（大きすぎる、読めない）は、何の検査も受けていなかった
+        # semgrep が失敗した回と、semgrep が見なかったファイル（大きすぎる、読めない）は、何の検査も受けていなかった。
+        # どちらも、全部の行を正規表現で見る
         src = {"a.js": "const id = req.query.id;\n" + self.SQL + "\n", "b.js": "const a = 1;\nconsole.log(a);\n"}
         for env in ({"FAKE_SEMGREP_FAIL": "1"}, {"FAKE_SEMGREP_SKIP": "a.js"}):
             with self.subTest(env=env):
                 findings, _, calls = self.scan(src, **env)
                 self.assertTrue(calls)
                 self.assertEqual(self.sql(findings), {("a.js", "V10")})
-        # semgrep が全部を見た回は、正規表現を重ねない（同じ所を 2 回出さない）
+        # semgrep が全部を見て、何も出さなかった行は、正規表現で見る。semgrep の規則の束に無い型（SQL の組み立て）が、
+        # semgrep を入れると見つからなくなっていた（道具を入れて、見つかる物を減らさない）
         findings, used, calls = self.scan(src)
         self.assertEqual(len(calls), 1, calls)
-        self.assertEqual(self.sql(findings), set())
+        self.assertEqual(self.sql(findings), {("a.js", "V10")})
         self.assertFalse(any("見なかった" in u for u in used), used)
+        self.assertTrue(any("semgrep が出さなかった行 1 件" in u for u in used), used)
+        # semgrep が出した行には、正規表現を重ねない（同じ所を 2 回出さない）
+        findings, used, _ = self.scan(src, FAKE_SEMGREP_HIT="a.js:2")
+        self.assertEqual([f.id for f in findings if f.path == "a.js"], ["fake-sql"])
+        self.assertFalse(any("出さなかった行" in u for u in used), used)
 
     def test_what_counts_as_minified(self):
         # 決め方は semgrep の説明と同じ（空白が 7% より少ないか、1 行の平均が 1,000 バイトを超える）
@@ -548,6 +559,83 @@ class BadRoot(unittest.TestCase):
                     self.assertNotEqual(r.returncode, 0, script + " " + target.name + "\n" + r.stdout)
                     self.assertNotIn("検出なし", r.stdout, script)
                     self.assertIn("ディレクトリ", r.stderr, script)
+
+
+TRACE = "Traceback (most recent call last):\n  File \"cli.py\", line 1, in <module>\nModuleNotFoundError: No module named 'gone'\n"
+
+
+def fake_tool(bin_dir: Path, name: str, out: str = "", err: str = "", code: int = 0) -> None:
+    """決まった出力と終了コードを返すだけの道具を、bin_dir に置く。"""
+    p = bin_dir / name
+    p.write_text(f"#!{sys.executable}\nimport sys\nsys.stdout.write({out!r})\nsys.stderr.write({err!r})\nsys.exit({code})\n", encoding="utf-8")
+    p.chmod(0o755)
+
+
+
+class ToolsThatGiveNothing(unittest.TestCase):
+    """入っているのに結果を出さなかった道具を、使った物に数えず、補いの正規表現を動かすか。
+    落ちる道具を「使った」と出し、見なかったことを知らせずに、0 件で通していた。"""
+
+    def scan(self, files: dict, fakes: dict, **kw):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bin_dir:
+            for name, text in files.items():
+                (Path(d) / name).write_text(text, encoding="utf-8")
+            for name, spec in fakes.items():
+                fake_tool(Path(bin_dir), name, **spec)
+            with mock.patch.dict(os.environ, {"PATH": bin_dir}):  # 偽の道具だけが見える。本物が入っている環境でも、同じに動かす
+                os.environ.pop("CODE_CHECK_NO_TOOLS", None)
+                return vuln_scan.scan(Path(d), sorted(files), **kw)
+
+    @staticmethod
+    def gave_nothing(missing):
+        import tools
+        return sorted(str(m) for m in missing if isinstance(m, tools.Broken))
+
+    def test_crashing_semgrep_is_not_used_and_js_gets_the_regex(self):
+        import tools
+        src = {"a.js": "const id = req.query.id;\ndb.query('SELECT * FROM t WHERE id = ' + id);\n"}
+        findings, used, missing = self.scan(src, {"semgrep": {"err": TRACE, "code": 1}}, use_ruff=False, diff_mode=True)
+        self.assertNotIn("semgrep", used)
+        self.assertEqual(self.gave_nothing(missing), ["semgrep（ModuleNotFoundError: No module named 'gone'）"])
+        self.assertIn(("a.js", "V10"), {(f.path, f.id) for f in findings})
+        line = tools.tools_line(used, missing)
+        self.assertIn("動かなかった semgrep（", line)
+        self.assertNotIn("semgrep", line.split("／")[0])
+        self.assertIn("正規表現", line.split("／")[0])
+
+    def test_crashing_bandit_and_ruff_fall_back_to_the_regex(self):
+        src = {"b.py": "import subprocess\n\n\ndef run(cmd):\n    return subprocess.run(cmd, sh" + "ell=True)\n"}
+        crash = {"err": TRACE, "code": 1}
+        findings, used, missing = self.scan(src, {"bandit": crash, "ruff": crash})
+        self.assertEqual([m.split("（")[0] for m in self.gave_nothing(missing)], ["bandit", "ruff"])
+        self.assertFalse({"bandit", "ruff"} & set(used), used)
+        self.assertIn("V02", {f.id for f in findings})
+        # 片方が結果を出せば（検出が無い回の、空の結果）、Python はその道具が見た物で、正規表現を重ねない
+        findings, used, missing = self.scan(src, {"bandit": {"out": json.dumps({"results": []})}, "ruff": crash})
+        self.assertIn("bandit", used)
+        self.assertEqual([m.split("（")[0] for m in self.gave_nothing(missing)], ["ruff"])
+        self.assertNotIn("V02", {f.id for f in findings})
+
+    def test_dependency_findings_survive_warnings_after_the_json(self):
+        doc = {"dependencies": [{"name": "requests", "version": "2.19.0", "vulns": [{"id": "PYSEC-2018-28", "fix_versions": ["2.20.0"]}]}], "fixes": []}
+        files = {"requirements.txt": "requests==2.19.0\n"}
+        warn = "WARNING:pip_audit._cli:--no-deps is supported, but users are encouraged to fully hash their pinned dependencies\n"
+        findings, _, missing = self.scan(files, {"pip-audit": {"out": json.dumps(doc) + "\n", "err": warn, "code": 1}})
+        self.assertEqual([(f.id, f.path) for f in findings], [("D01", "requirements.txt")])
+        self.assertEqual(self.gave_nothing(missing), [])
+        # 結果を出さなかった回は、0 件として通さない
+        findings, _, missing = self.scan(files, {"pip-audit": {"err": "ERROR: 届かない\n", "code": 1}})
+        self.assertEqual(findings, [])
+        self.assertEqual(self.gave_nothing(missing), ["pip-audit（ERROR: 届かない）"])
+        # npm audit は、届かない回に、message と error だけの JSON を返す
+        files = {"package-lock.json": "{}\n"}
+        findings, _, missing = self.scan(files, {"npm": {"out": json.dumps({"message": "request failed", "error": {"summary": ""}}), "code": 1}})
+        self.assertEqual(findings, [])
+        self.assertEqual(self.gave_nothing(missing), ["npm audit（request failed）"])
+        ok = {"auditReportVersion": 2, "vulnerabilities": {"lodash": {"severity": "high", "range": "<4.17.21"}}}
+        findings, _, missing = self.scan(files, {"npm": {"out": json.dumps(ok) + "\n", "err": "npm warn x\n", "code": 1}})
+        self.assertEqual([(f.id, f.sev) for f in findings], [("D02", "重大")])
+        self.assertEqual(self.gave_nothing(missing), [])
 
 
 if __name__ == "__main__":
