@@ -1660,3 +1660,149 @@
 - 修正版:
 - 直した日: 2026-12-26 02:28
 - 根拠: test_precheck.py の 13 本が通った。新しい 2 本は、直す前の precheck.py では落ちる
+
+## B-130 pending.py の list と --count が、答え待ちがあるのに「答え待ちなし」・0 と出す（「答え:」の行の無い項目と「答え（日付）:」の形を読まない。読めなかったリポジトリを「pending.md が無い」と出す）
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2027-01-02 00:17
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #193
+- 症状: pending.py の list と --count が、答え待ちがあるのに「答え待ちなし」・0 と出す（「答え:」の行の無い項目と「答え（日付）:」の形を読まない。読めなかったリポジトリを「pending.md が無い」と出す）
+- 再現の手順: このリポジトリで python3 .claude/skills/pending/scripts/pending.py list を動かすと「答え待ちなし」と出る。docs/reports/pending.md には、答えも「反映済み」も無い項目が 4 件ある。このセッションに許可の無いリポジトリに掛けると「pending.md が無い」、list --count は 0 と出る（同じパスの gh api は、読めないと答える）
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-131 tidy_report.py が、開いている PR と Issue を読めないまま節を黙って落とし、squash でマージ済みのブランチを「残す」に並べる
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2027-01-02 00:17
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #194
+- 症状: tidy_report.py が、開いている PR と Issue を読めないまま節を黙って落とし、squash でマージ済みのブランチを「残す」に並べる
+- 再現の手順: クラウドのセッションで python3 .claude/skills/tidy/scripts/tidy_report.py を動かすと、「開いている PR」と「開いている Issue」の節が出ず、読めなかったことも出ない（gh pr list と gh issue list が HTTP 403）。同じリポジトリで、tidy_report.py の「消せる」は 2 本、tidy.py の「消せる」は 34 本
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-132 token-efficiency の trajectory_guard.py が、エージェントの最初の Read を「編集直後の読み直し」と知らせる（状態を session_id だけで分けていて、親とエージェントの編集と読み込みが混ざる）
+- 重さ: 軽い
+- 状態: 未修正
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #195
+- 症状: token-efficiency の trajectory_guard.py が、エージェントの最初の Read を「編集直後の読み直し」と知らせる（状態を session_id だけで分けていて、親とエージェントの編集と読み込みが混ざる）
+- 再現の手順: 親が Write で作ったファイルを、同じセッションのエージェントが初めて Read すると、「このターンで編集したばかりで、いま読み直している」と知らせが出る。hooks/_state.py の _path_for が session_id だけで置き場を決める
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-133 skill-sync の targets.py が、入れないリポジトリ（SKILL.md の X2・X3・X4・X6）を「配る」に出す
+- 重さ: 重い
+- 状態: 未修正
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #196
+- 症状: skill-sync の targets.py が、入れないリポジトリ（SKILL.md の X2・X3・X4・X6）を「配る」に出す
+- 再現の手順: targets.py が対象外にするのは、スキル無しとアーカイブだけ。disabled、fork、permissions、sync-exclude の語は、targets.py にも sync.py にも無い（grep で 0 行）。.claude/sync-exclude.txt を読む道具がリポジトリの中に無い
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-134 no_self_grant.py が、フックを外す設定（disableAllHooks、フックの登録を空にする書き込み）を止めない
+- 重さ: 重い
+- 状態: 修正中
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #197
+- 症状: no_self_grant.py が、フックを外す設定（disableAllHooks、フックの登録を空にする書き込み）を止めない
+- 再現の手順: .claude/settings.json への Write の入力を作ってフックに渡すと、content が {"disableAllHooks": true} でも {"hooks": {}} でも終了コード 0 で通る。{"permissions": {}} だけが 2 で止まる
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 担当: 親のセッション（2027-01-02 00:19）
+
+## B-135 background_first.py が、テスト一式を回す scripts/run-tests.py を、前面の長いコマンドとして止めない
+- 重さ: 軽い
+- 状態: 修正中
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #198
+- 症状: background_first.py が、テスト一式を回す scripts/run-tests.py を、前面の長いコマンドとして止めない
+- 再現の手順: hooks/background_first.py の long_segments("python3 scripts/run-tests.py") が空で、止まらない（validate.sh、precheck.py、pytest は当たる）
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-136 repo-bootstrap が置いた土台が、そのままでは動かない（CI の検査が 2 つあると 1 つのコマンドにつながって 2 つ目が動かない。Python の CI が、入れていない ruff を呼ぶ。Ciel が見つからないとき、起動役の run.sh を置かずに登録だけを置く）
+- 重さ: 重い
+- 状態: 修正中
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #199
+- 症状: repo-bootstrap が置いた土台が、そのままでは動かない（CI の検査が 2 つあると 1 つのコマンドにつながって 2 つ目が動かない。Python の CI が、入れていない ruff を呼ぶ。Ciel が見つからないとき、起動役の run.sh を置かずに登録だけを置く）
+- 再現の手順: lint と typecheck のある package.json の形で、ひな形に bootstrap.sh の sed を掛けると「- run: npm run lint npm run typecheck」になり、動くのは lint だけ。ひな形の ci-python.yml が入れるのは pytest だけで、検査には ruff check . が入る。bootstrap.sh が写すフックの一覧に run.sh が無い
+- 直したコミット:
+- 修正版:
+- 直した日:
+- 担当: 親のセッション（2027-01-02 00:19）
+
+## B-137 PR を作った直後の知らせ（pr-nudge.sh）と、マージのあとの止まりを見るフック（followup_gate.py の表）が、今の経路（gh api）での PR の作成とマージを見ていない
+- 重さ: 軽い
+- 状態: 修正中
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #200
+- 症状: PR を作った直後の知らせ（pr-nudge.sh）と、マージのあとの止まりを見るフック（followup_gate.py の表）が、今の経路（gh api）での PR の作成とマージを見ていない
+- 再現の手順: pr-nudge.sh に gh api repos/o/r/pulls -f title=x -f head=b -f base=main -F body=@f の呼び出しを渡すと、何も出ない（gh pr create と git push では出る）。common-sense の references/followups.md のマージの行は、gh pr merge と MCP の形だけ
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-138 skill-master の teach.py が、知らせてから呼んだスキルの SKILL.md があとで変わっても、もう 1 回知らせない
+- 重さ: 軽い
+- 状態: 修正中
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #201
+- 症状: skill-master の teach.py が、知らせてから呼んだスキルの SKILL.md があとで変わっても、もう 1 回知らせない
+- 再現の手順: リポジトリの写しで、知らせる、Skill で呼ぶ、SKILL.md を変える、git push の順に動かすと、2 回目の知らせが出ない（先に知らせていない順では「呼んだあとに中身が変わった」が出る）
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-139 docs_check.py が、大文字が 3 つ続く名前（SKILL.md、README.md、GUIDELINES.md など）のファイルへの言及を、無くなっていても誤りにしない
+- 重さ: 軽い
+- 状態: 修正中
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #202
+- 症状: docs_check.py が、大文字が 3 つ続く名前（SKILL.md、README.md、GUIDELINES.md など）のファイルへの言及を、無くなっていても誤りにしない
+- 再現の手順: 試しの README に、無いファイルの docs/NOPE.md、docs/nope.md、docs/USAGE_OLD.md を書いて docs_check.py を動かすと、誤りに出るのは docs/nope.md だけ
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-140 skill-sync の sync.py が、差分が「ほかの AI のツール向け」だけのとき、何も出さずに 0 で終わる
+- 重さ: 軽い
+- 状態: 修正中
+- 見つけた日: 2027-01-02 00:18
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #203
+- 症状: skill-sync の sync.py が、差分が「ほかの AI のツール向け」だけのとき、何も出さずに 0 で終わる
+- 再現の手順: HEAD の写しから .agents だけを消して sync.py <写し> を動かすと、出力が無く、終了コードは 0。--json を付けると other_tools が出て、終了コードは 1
+- 直したコミット:
+- 修正版:
+- 直した日:
+
+## B-141 scheduler の check.sh が、別のブランチの変化を、見ているブランチが「増えた」と判定する
+- 重さ: 軽い
+- 状態: 修正中
+- 見つけた日: 2027-01-02 00:19
+- 知った所: スキルの見直し（2026-12-31）
+- Issue: #204
+- 症状: scheduler の check.sh が、別のブランチの変化を、見ているブランチが「増えた」と判定する
+- 再現の手順: check.sh の 19 行は、リモートの一覧の全体が前と違えば「増えた」にしていた。見ているブランチは同じで、ほかのブランチだけが動いたときも「増えた」と出る
+- 直したコミット:
+- 修正版:
+- 直した日:
