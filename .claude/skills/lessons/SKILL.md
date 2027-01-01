@@ -79,5 +79,5 @@ Ciel では、書き直す前の文を `.claude/skills/skill-sync/references/ret
 
 ## 他のスキルとの関係
 
-- 姿勢全体は `work-style`。「やりがちな言い訳」の表はここへ移した
+- 姿勢全体は `work-style`
 - 完了前の検証は `verify-before-done`。そこで見つかった誤りは、ここに書く

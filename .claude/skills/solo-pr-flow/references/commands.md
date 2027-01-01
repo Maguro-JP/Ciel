@@ -3,6 +3,9 @@
 環境によって使えるツールが違う。先に `command -v gh` とツールの一覧を見て、使える経路で送る。
 `gh api`（REST）は、手元でもクラウドのセッションでも動く。クラウドのセッションでは、`gh pr`、`gh issue`、`gh repo view`、`gh release list` は GraphQL を使うので HTTP 403 で断られ、組み込みの GitHub の MCP のツールも、購読の 2 つ以外は無い（2026-12-31 に確かめた）。
 
+止まる条件は、SKILL.md の「判定」の 1〜5 だけ。この表の見出しの記号（B1〜B6、C1〜C6、D1〜D4、F 系）と「停止」の語は、材料の取り方を並べるための古い区分で、ここに書いてあっても、SKILL.md の判定に無い条件では止まらない（読めなかった項目は、報告に書いて進む）。
+本文の「MCP なら …」の行は、GitHub の MCP のツールがツールの一覧にあるとき（ユーザーが自分で設定したサーバー）だけ使う。組み込みの物は、今は無い。
+
 ## 目次
 
 - [停止条件の判定材料をどう取るか](#停止条件の判定材料をどう取るか)
@@ -145,14 +148,9 @@ git symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'
 
 ## 自動マージ機能を使う場合
 
-CI 完了を待たずに予約したいときは GitHub 側の auto-merge を使う手もある。
-
-```bash
-gh pr merge <n> --squash --auto --delete-branch
-```
-
-ただし**リポジトリ設定で auto-merge が有効**かつ**ブランチ保護ルールが必要**。
-個人リポジトリでは無効なことが多いので、使えなければ通常のマージに切り替える。
+GitHub 側の auto-merge（マージの予約）は、使わない。予約すると、チェックが通った時点で GitHub が自分でマージするので、Actions の完了の通知を読んでからマージする決まり（actions-watch）と合わない。
+`ci_merge_gate.py` は、予約（`gh pr merge <n> --auto`、`gh api` の `pulls/<n>/ccr/auto_merge`）を、マージと同じに判定し、通った通知が記録に無ければ止める。
+クラウドのセッションでは、`gh pr merge` は GraphQL なので HTTP 403 で断られる。
 
 ## 追加した停止条件の判定材料
 

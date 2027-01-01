@@ -103,7 +103,7 @@ def main() -> int:
     out.append("### リモートブランチ")
     why = f"{default} に入っている" if prs_err else f"PR がマージ済みか、{default} に入っている。開いている PR は無い"
     out.append(f"- 消せる（{why}）: " + ("、".join(f"`{b}`" for b in deletable) if deletable else "無し"))
-    out.append(f"- 残す（未マージか、開いている PR がある）: " + ("、".join(f"`{b}`" for b in keep) if keep else "無し"))
+    out.append("- 残す（未マージか、開いている PR がある）: " +("、".join(f"`{b}`" for b in keep) if keep else "無し"))
     if prs_err:
         out.append(f"- PR の状態は読めていない（{prs_err}）。消す前に、開いている PR が無いかを見る。squash でマージしたブランチは「残す」に入っている")
     out.append("")

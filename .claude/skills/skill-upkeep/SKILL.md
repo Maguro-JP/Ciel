@@ -24,10 +24,10 @@ description: 走っているセッションを観察して、使われている�
 - Ciel に `content-audit` の `--all <owner>/<repo>` と `ja-proofread` の `--tree` を当て、見せてはいけないものと壊れた日本語が増えていないか見る。見つかったら直す PR を先に出す
 - 各リポジトリで bug-first の `bugs.py --settle` を回し、main に入った直しの帳簿を修正済みにする（確認待ちのまま残すと、直っている件が直っていないように見える）
 
-止まっているセッション（IDLE で次の実行がない）があれば、`patrol` の判定に従って1回きりの Routine で起動する。
+止まっているセッション（IDLE で次の実行がない）があれば、`patrol` の判定で見分け、処置は session-watch の `judge.py` に従う（催促するのは、AI が作ったセッションと、ルーティンに紐づいたセッションのルーティンの動きだけ。人が開いたセッションを、一回きりのルーティンで起こさない）。
 週の上限（`rate_limit_info.status` が `rejected`）で止まったものは起こさない。枠の使い道はユーザーが決める（patrol）。
 
-月の最初の回は、観察の前に Ciel 自身に tidy の「月に 1 回の整理整頓」を行い、結果を月報に書く。
+月の最初の回は、観察の前に Ciel 自身に tidy の「月に 1 回の整理整頓」を行い、結果を、その回の週報に「整理整頓」の節として書く（skill-upkeep の報告は週報だけなので、tidy の手順の月報の代わりにする）。
 毎回、観察のあとに session-watch の `judge.py` を回し、actions.json の順に消す・無効にする・催促する（AI が作ったものだけ。人のセッションには触らない）。tidy の「一回きりの Routine」の手順で実行済みの一回きりのルーティンも消し、数を週報に書く。
 
 ### 2. 教訓の収穫
@@ -46,6 +46,12 @@ Ciel の LESSONS.md に写す。固有名（非公開リポジトリの名前、
 | 会話が流れている | 会話に出すものの形を直す（work-style の7種類） |
 | スキルの手順と実際の動きが違う | 動きに合わせて書き直すか、動きを直す。観測したことだけ書く |
 | スキルがあるのに使われていない（`skills.py usage` の「知らせたのに、呼ばれも読まれもしなかった」「1 回も出てこない」） | skill-master の「使われ方を数える」の表で直す。場面の表（`scenes.tsv`、skill-nudge.sh）の行を狭める・足す・外す。description を変えるのは、ユーザーが決める |
+
+毎回、全スキルを順番に見直す。使われているスキルだけを見ていると、使われないスキルに、古い手順が残る。
+`python3 .claude/skills/skill-master/scripts/skills.py review` が、見直した記録の無い物、見直したあとに変わった物、見直した日の古い物の順に 12 本を出す（4 回で全部を一巡する数。値は私の推測）。
+1 本ずつ `references/review.md` の項目で、手順に出てくるパス・道具と引数・フック・ほかのスキルの名前を実物と照らし、食い違いと古くなった事実を見る。所見は上の表の直し方で直し、コードの不具合は帳簿に書いて担当を着ける（bug-first、bug-squad）。
+見終えたら `python3 .claude/skills/skill-master/scripts/skills.py review --mark <名前>=<所見の数>` で `docs/reports/skill-review.md` に記録する（`skills.py check` が、35 日より前から見直していないスキルを注意で出す）。
+文書に書いたコマンドの引数とパスは、docs-upkeep の `docs_check.py` が、validate と precheck のたびに見る。
 
 直す前に、そのスキルをこのセッションで1回使い、書いてあることと実際の動きの差を見る。使わずに直さない。
 1つ直すごとに `./scripts/validate.sh` と `scan.py --diff` を通し、PR を1本にして `solo-pr-flow` でマージする。

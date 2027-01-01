@@ -96,6 +96,7 @@ python3 .claude/skills/skill-master/scripts/skills.py check
 | 1 回も出てこないスキル | その週に場面が無かったのか、場面があったのに気づかれなかったのかを、会話の記録で見る。後ろなら、description の先頭に場面が来ているかを skill-audit で見る |
 | `seen` で、見えている文字が少ないスキル | description の先頭の約 90 文字に、いちばん多い場面が入っているかを見る。description を変えるのはユーザーが決める |
 | `check` の誤り | 地図（`references/flow.tsv`）に新しいスキルを足す。フックの登録（settings.json とひな形）を足す |
+| `check` の注意「見直していないスキル」 | `skills.py review` が出す順に、実物と照らして見直し、`skills.py review --mark <名前>=<所見の数>` で記録する（skill-upkeep の 3。項目は `.claude/skills/skill-upkeep/references/review.md`） |
 
 控えは、そのコンテナの中（`~/.claude/state/skill-master/`）にあり、ほかのリポジトリのセッションの数は、ここからは読めない。
 

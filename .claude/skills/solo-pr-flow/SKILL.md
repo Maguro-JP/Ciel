@@ -28,7 +28,7 @@ PR を作る前と、マージする前と、main に直接 push する前に、
    PR を作ったら購読し、Actions があれば通った通知を見てから、聞かずにマージする（actions-watch）。Actions が落ちたら聞かずに直す
 3. 返事のあとではなく、検査の結果で進む。HEAD が変わったら 1 をやり直す
 4. 結果は横に 1 行書く。通ったら ✅、落ちたら ❌。基準に落ちた物を黙って出さない
-5. フック `verify-before-done/hooks/pr_gate.py`（PreToolUse）が、1 の記録の無い PR の作成（`gh pr create` と MCP）・main への push と、頼まれていない Release やタグの作成を止める。1 の記録の無い、`gh api` の PR の作成とマージは、`actions-watch/hooks/ci_merge_gate.py` が止める
+5. フック `verify-before-done/hooks/pr_gate.py`（PreToolUse）が、1 の記録の無い PR の作成（`gh pr create` と MCP）・main への push と、頼まれていない Release やタグの作成を止める。1 の記録の無い、`gh api` の PR の作成とマージと、`gh pr merge` は、`actions-watch/hooks/ci_merge_gate.py` が止める
 6. 表（deliverables.md）・週報・lessons の更新は、同じ PR に入れる。表だけの PR を作らない。配布ブランチは 1 日 1 本に積む（tidy「散らかさない」）
 
 ### 聞くとき
