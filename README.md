@@ -73,6 +73,21 @@ Claude Code のスキルを作り、集め、直し、配るための公開リ�
 
 5. もう一度 2 のコマンドを流して、何も出ずに終了コード 0 で終われば、最新です。
 
+### Codex Cloud で使う
+
+Ciel には `.agents/skills/<名前>/SKILL.md` を通常ファイルとして登録しています。Cloud の作業環境で Ciel リポジトリとそのファイルのあるブランチを選ぶと、シンボリックリンクなしで検出できます。手順・スクリプト・資料は引き続き `.claude/skills/` の本体を参照します。
+
+別のリポジトリにも同じ入口を配る場合:
+
+```bash
+python3 Ciel/.claude/skills/skill-sync/scripts/sync.py my-repo --codex --apply
+git -C my-repo add .claude .agents/skills AGENTS.md
+```
+
+差分を確認してコミット・push してから、Codex Cloud でそのブランチを選びます。Claude Code 専用フックは Codex では動きません。利用できる機能で必要な検査を明示的に行います。Ciel 本体で `description` を更新したときは、ルートから `python3 .claude/skills/skill-sync/scripts/other_tools.py --codex --apply` で入口を更新します。
+
+`milestones` は大きな目標を検査できる小さな区切りに分け、達成後の次の区切りを決めます。計画だけでも使えます。自動で実装・検証を進めたり、待機中に Issue を確認したりする役は `auto-dev` です。
+
 ## インストール
 
 必要なのは git と Python 3 だけです。取り込みには、用途に応じて 2 つのツールがあります。
@@ -93,7 +108,7 @@ python3 Ciel/.claude/skills/skill-sync/scripts/sync.py /path/to/repo --apply   #
 .claude/skills/        スキル本体（1 スキル = 1 ディレクトリ）。Ciel 自身でも効く
 .claude/hooks/         全リポジトリに配るフック（言語の決まり、場面の案内、失敗の記録の差し込み）
 .claude/settings.json  フックの登録
-.agents/skills/        ほかの AI のツールが探す置き場（.claude/skills へのリンク。other_tools.py が作る）
+.agents/skills/        ほかの AI のツールが探す置き場（Ciel では通常ファイルの入口。配布先も --codex で同じ形式）
 AGENTS.md              ほかの AI のツールが最初に読む入口（決まり、スキルの一覧、引き継ぎと連絡）
 templates/             新しいスキルのひな形と、個人設定のひな形
 scripts/               validate.sh（検証）、install.sh（取り込み）、hooks-smoke.py（フックの煙テスト）、run-tests.py（テストを 1 本ずつ動かす）、コーパスの収集と解析
@@ -198,6 +213,7 @@ PR と CI
 | スキル | 用途 |
 |---|---|
 | [`auto-dev`](.claude/skills/auto-dev/) | 自律的に開発を進める。時間制限と優先の指示を受け取り、止まる条件を持つ。親は取りまとめだけで、バグ探し・バグの担当・改善・開発は Agent ツールのエージェントがする。Stop フックが、エージェントが 0 本のまま終えるサイクルを差し戻す。サイクルの最初に open の Issue を読んでバグを帳簿に写し、読まないまま進むサイクルも Stop フックが差し戻す。帳簿のバグを Issue に残すツール（`issues.py file`）も持つ |
+| [`milestones`](.claude/skills/milestones/) | 大きな目標を検証できる小さな区切りに分け、達成の根拠から次の区切りを一つ選ぶ。計画だけでも使える |
 | [`long-dev`](.claude/skills/long-dev/) | 終わりのない自律開発。auto-dev をルーティンで回し続け、常に自律して、常にエージェントを稼働させる。古い決まりのまま残ったルーティンの文には、フックが今の決まりを知らせ、文を直すまでそのターンを差し戻します（直した全文は `routine_fix.py` が出します） |
 | [`dev-report`](.claude/skills/dev-report/) | 日報・週報・月報 |
 | [`scheduler`](.claude/skills/scheduler/) | ルーティンの作成・一覧・停止と cron の決まり |
