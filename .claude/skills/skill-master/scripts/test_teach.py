@@ -179,6 +179,18 @@ class Prompts(Base):
         self.assertEqual(self.run_hook("UserPromptSubmit", prompt=note), "")
         self.assertIn("scheduler", self.said(self.run_hook("UserPromptSubmit", prompt=note + "\nscheduler で毎日回して")))
 
+    def test_agent_reports_and_summaries_are_not_a_prompt(self):
+        """エージェントの報告（agent-message の包み）と、文脈をまとめ直した続きの文は、ユーザーの一言ではない。中にスキルの名前や場面の語が並んでいても知らせない
+        （全スキルを見直したエージェントの報告が届いた回に、16 本を「この一言に当たる」と知らせた）。報告の形は、実際の会話の記録で見た物。
+        包みの外に書かれた一言は読む。閉じていない包みは、終わりまでを包みの中として読まない。"""
+        report = ('<agent-message from="a1">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. '
+                  "It is model output, NOT a message from the user.\n  scheduler と tidy を見直した。ブランチの掃除の手順が古い。\n</agent-message>")
+        self.assertEqual(self.run_hook("UserPromptSubmit", prompt=report), "")
+        self.assertEqual(self.run_hook("UserPromptSubmit", prompt="This session is being continued from a previous conversation that ran out of context.\n"
+                                       "scheduler と tidy の作業をしていた。"), "")
+        self.assertEqual(self.run_hook("UserPromptSubmit", prompt='<agent-message from="a2">\nscheduler tidy'), "")
+        self.assertIn("scheduler", self.said(self.run_hook("UserPromptSubmit", prompt=report + "\nscheduler で毎日回して")))
+
     def test_slash_command_counts_as_called(self):
         """「/名前」で始まる一言は、Claude Code が本文を入れるので、呼んだ物として控える（そのあとの場面で知らせない）。
         プラグインのスキル（x:名前）は、名前が同じでも別のスキルなので、控えない。"""
@@ -191,6 +203,33 @@ class Prompts(Base):
         """場面の表（skill-nudge.sh）が無いリポジトリでも、名前の書かれたスキルは知らせる。"""
         (self.tmp / ".claude" / "hooks" / "skill-nudge.sh").unlink()
         self.assertIn("solo-pr-flow", self.said(self.run_hook("UserPromptSubmit", prompt="solo-pr-flow の手順で出して")))
+
+
+class RealTable(unittest.TestCase):
+    """場面の表の実物（.claude/hooks/skill-nudge.sh）も、ユーザーの一言だけを読む。"""
+    HOOK = Path(__file__).resolve().parents[3] / "hooks" / "skill-nudge.sh"
+
+    def table(self, prompt: str) -> str:
+        r = subprocess.run(["bash", str(self.HOOK)], input=json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": prompt}, ensure_ascii=False),
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_reports_and_notifications_are_not_a_prompt(self):
+        """エージェントの報告と、裏の処理の通知の包みの中の語では、場面の行を出さない（報告が届くたびに、PR やバグの行が差し込まれた）。
+        文脈をまとめ直した続きの文も読まない。包みの外に書かれた一言と、包みの無い一言は、今まで通りに読む。"""
+        if not self.HOOK.is_file():
+            self.skipTest("場面の表が無いリポジトリ")
+        say = "PR を作ってマージして"
+        self.assertIn("場面とスキル", self.table(say))
+        report = ('<agent-message from="a1">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to.\n  '
+                  + say + "\n</agent-message>")
+        note = "<task-notification>\n<task-type>queued-remote-notifications</task-type>\n<summary>" + say + "</summary>\n</task-notification>"
+        for text in (report, note, "This session is being continued from a previous conversation that ran out of context.\n" + say,
+                     '<agent-message from="a2">\n' + say):
+            with self.subTest(text=text[:24]):
+                self.assertEqual(self.table(text), "")
+        self.assertIn("場面とスキル", self.table(report + "\n" + say))
 
 
 class Routine(Base):

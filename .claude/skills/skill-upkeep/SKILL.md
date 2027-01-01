@@ -72,10 +72,10 @@ Ciel 自身のツール（`scripts/`、`.claude/hooks/`、各スキルの `scrip
 | 同じ場面の失敗が翌週も出たか | Ciel と各リポジトリの LESSONS.md の「場面」の重なり |
 | ユーザーが直させた回数 | Ciel の git log のうち、ユーザーの指示で直したコミットの数 |
 | ゲートの差し戻し | 各リポジトリの transcript は読めないので、スキルの「会話に出すもの」に外れた PR の説明・コミット文の数で代える |
-| 会話の形から外れた数 | Ciel のセッションでは `~/.claude/state/verify-before-done/metrics.jsonl`（done_check.py が返答ごとに書く）の、マーク以外の行・2 つ以上の ❓・根拠の無い完了の数 |
+| 会話の形から外れた数 | Ciel のセッションでは `python3 .claude/skills/verify-before-done/scripts/reply_stats.py --days 7` が出す、マーク以外の行・2 つ以上の ❓・根拠の無い完了の数。元の記録は `~/.claude/state/verify-before-done/metrics.jsonl`（done_check.py が、ターンの終わりの判定のたびに 1 行を書く）で、行を足し合わせると、同じターンの同じ行を何回も数えるので、手で足さない |
 | 短い一言の数と、そのあとの聞き返し | Ciel のセッションでは `~/.claude/state/prompt-from-context/metrics.jsonl`（brief.py が短い一言ごとに書く）の件数と、同じセッションの直後の返答で ❓ を出した数（verify-before-done の metrics.jsonl の questions） |
 | ユーザーのいらだちと、同じ指示の 2 回目 | `~/.claude/state/user-emotion/metrics.jsonl`（emotion.py が一言ごとに書く）の「感情」が いらだち か 怒り の行の数と、「同じ指示」が 2 回目以上の行の数。増えたら、その一言と前の返答を読み、何がずれたかを lessons に書く |
-| ツールの出力に根拠の無い主張、矛盾、撤回 | 同じ metrics.jsonl の unbacked（完了の語の種類の一覧）、contradiction、retraction の数 |
+| ツールの出力に根拠の無い主張、矛盾、撤回 | 同じ `reply_stats.py` が出す、ツールの出力に根拠の無い主張（unbacked）・矛盾（contradiction）・撤回（retraction）の数 |
 | 指示されたことを記録や放置で終えた数と、指摘を直さずに終えた数 | `python3 .claude/skills/follow-instructions/hooks/do_gate.py --stats --days 7`（do_gate.py が差し戻すたびに書く）の a（後に回す形）、b（実装の跡が無い）、c（指摘を直していない）の数。未実装のまま残っている指示は `directives.py --open` |
 | Routine の成果 | 実行された回数に対して、リポジトリにコミットか PR が増えた回数 |
 

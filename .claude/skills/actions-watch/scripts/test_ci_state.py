@@ -243,6 +243,13 @@ class Gate(unittest.TestCase):
         code, out = self.stop([user(event("workflow_run.completed", "failure")), assistant("❌ Actions: PR #12 は落ちました。ci-triage で見ます。")])
         self.assertEqual(code, 0, out)
 
+    def test_a_cancelled_run_is_reported_as_cancelled(self):
+        # 取り消された実行の通知でも、結果の行は要る。「落ちた」と書かせない（失敗ではない。ci-triage）
+        head = [user(event("check_suite.completed", "cancelled"))]
+        self.assertEqual(self.stop(head + [assistant("🔵 通知を読みました。")])[0], 2)
+        code, out = self.stop(head + [assistant("❌ Actions: PR #12 の実行は取り消されました。")])
+        self.assertEqual(code, 0, out)
+
     def test_stop_hook_active_passes(self):
         code, _ = run_hook("ci_gate.py", {"transcript_path": write([user("x"), assistant("❓ PR #12 をマージ")]), "stop_hook_active": True})
         self.assertEqual(code, 0)
@@ -501,10 +508,21 @@ class MergeForms(unittest.TestCase):
 
 
 class Prompt(unittest.TestCase):
-    def test_cancelled_is_announced_as_failed(self):
+    def test_cancelled_is_announced_as_cancelled_and_never_as_passed(self):
+        # 取り消された実行は、失敗ではない（ci-triage「cancelled を失敗として報告しない」）。通ったとも知らせない（マージさせない）
         code, out = run_hook("ci_prompt.py", {"prompt": 'kind="check_suite.completed" "conclusion": "cancelled"'})
-        self.assertIn("落ちた", out)
-        self.assertNotIn("通った", out)
+        self.assertIn("取り消された", out)
+        self.assertIn("マージも ❓ もしない", out)
+        for word in ("落ちた", "通った", "聞かずにマージ"):
+            self.assertNotIn(word, out)
+        # check の 1 つが取り消された通知も、同じに知らせる（「ほかの check を待つ」にしない）
+        self.assertIn("取り消された", run_hook("ci_prompt.py", {"prompt": 'kind="check_run.completed" "conclusion": "cancelled"'})[1])
+        # 落ちた実行と一緒に届いたら、落ちた通知として知らせる
+        both = 'kind="check_suite.completed" "conclusion": "cancelled" kind="check_suite.completed" "conclusion": "failure"'
+        self.assertIn("落ちた通知", run_hook("ci_prompt.py", {"prompt": both})[1])
+        # 通った実行と一緒に届いたら、今の先頭の結果で書かせる（通った側を、取り消されたと書かせない）
+        mixed = 'kind="check_suite.completed" "conclusion": "cancelled" kind="check_suite.completed" "conclusion": "success"'
+        self.assertIn("今の先頭", run_hook("ci_prompt.py", {"prompt": mixed})[1])
 
     def ask(self, prompt):
         code, out = run_hook("ci_prompt.py", {"prompt": prompt})

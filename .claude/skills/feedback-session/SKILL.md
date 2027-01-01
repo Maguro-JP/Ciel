@@ -230,7 +230,7 @@ create_trigger(name="feedback-session 連絡 → <相手のトピック>", promp
 
 ## 他のスキルとの関係
 
-- 1セッションで順に進める: `auto-dev`。毎朝起動する: `long-dev`（Routine の 3 で auto-dev の代わりに feedback-session と書けば、毎朝親セッションから回る）
+- 1セッションで順に進める: `auto-dev`。毎朝起動する: `long-dev`（long-dev のサイクルは、子のセッションを増やさず、Agent ツールのエージェントで回す。Routine の 3 に feedback-session と書いて、毎朝親セッションから回す形は、ユーザーが頼んだときだけ使う）
 - トピックが「できないことを身につける」なら、そのセッションの中で `self-learn` のサイクルを回す
 - セッションを作って Routine を紐づける手順: `scheduler`
 - PR のマージ: `solo-pr-flow`。片付け: `tidy`。全体を見る: `patrol`

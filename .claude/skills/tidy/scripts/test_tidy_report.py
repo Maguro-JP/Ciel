@@ -36,6 +36,32 @@ class TidyReport(unittest.TestCase):
             self.assertIn("`empty`", r.stdout)
             self.assertIn("リモートブランチ", r.stdout)
 
+    def test_old_pending_counts_only_unanswered_sections(self):
+        """30 日より古い判断待ちは、答えの無い節だけを数える。答えのある節の見出しと、節の中の日付のある行は数えない
+        （答えのある節を足して、4 件を 7 件と出した）。空の「答え:」は、答えが無い物として数える。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, check=True)
+            g("init", "-q", "-b", "main")
+            (repo / "docs" / "reports").mkdir(parents=True)
+            (repo / "docs" / "reports" / "pending.md").write_text(
+                "# 判断待ち\n\n"
+                "## 2020-01-01 配布の Actions が始まらない\n- 決めてほしいこと: 支払いを直すか\n- 2020-01-02 に 3 回確かめた\n- 答え:\n\n"
+                "## 2020-01-03 PR 待ち: 直し\n- 決めてほしいこと: マージするか\n- 答え（2020-01-04）: 進める。反映済み\n\n"
+                "## 2999-01-01 新しい件\n- 決めてほしいこと: どちらにするか\n", encoding="utf-8")
+            g("add", "-A")
+            g("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "a")
+            with tempfile.TemporaryDirectory() as bin_dir:
+                (Path(bin_dir) / "git").symlink_to(shutil.which("git"))
+                r = subprocess.run([sys.executable, "-I", str(SCRIPT)], cwd=str(repo), capture_output=True, text=True, env=dict(os.environ, PATH=bin_dir))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            out = r.stdout.splitlines()
+            line = out[out.index("### 判断待ち") + 1]
+            self.assertIn("1 件", line)
+            self.assertIn("配布の Actions", line)
+            self.assertNotIn("PR 待ち", line)
+            self.assertNotIn("確かめた", line)
+
     def test_lists_junk_and_big_files_with_japanese_names(self):
         # git は、日本語などの名前に引用符を付けて出す。そのまま読むと、名前の終わりが合わず、大きさも取れずに、片付ける物の一覧から黙って抜ける
         with tempfile.TemporaryDirectory() as tmp:

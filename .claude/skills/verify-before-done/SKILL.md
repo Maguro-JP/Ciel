@@ -121,7 +121,7 @@ git show --stat HEAD
 - 予定の文（「〜します」で終わる 🔵 や ★）は数だけ残す。ただし、先の行動を約束する行（「結果が来たら〜します」「あとで〜します」）と、経過の行（「進み:」、「〜しています」で終わる行の一部）は差し戻す。途中で出た行は消せないので、1 回差し戻した行は、あとの Stop で差し戻さない
 - 返答ごとの行数・❓ の数・マーク以外の行数・根拠の無い完了の有無・呼んだツールの数・出力に根拠の無い語（unbacked）・
   矛盾（contradiction）・撤回（retraction）を `~/.claude/state/verify-before-done/metrics.jsonl` に残す。
-  週の報告（skill-upkeep）が「会話の形から外れた数」として読む
+  週の報告（skill-upkeep）が「会話の形から外れた数」として読む。行は、ターンの終わりの判定のたびに増えるので、数えるときは `scripts/reply_stats.py` で、ターンごとに 1 回だけ数える（行を足し合わせない）
 - `DONE_CHECK_OFF=1` で止まる。登録は `repo-bootstrap/templates/settings.json` にあり、skill-sync が配る
 
 ### 担当の報告は、主張であって根拠ではない

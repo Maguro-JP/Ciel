@@ -8,6 +8,7 @@ docs の検査（docs-upkeep があれば）、30 日より古い判断待ち、
 使い方: tidy_report.py [--days-pr 14] [--days-pending 30] [--days-issue 90]   リポジトリの root で
 """
 
+import importlib.util
 import json
 import re
 import subprocess
@@ -68,6 +69,19 @@ def from_fork(p):
 def arg(name, default):
     a = sys.argv[1:]
     return int(a[a.index(name) + 1]) if name in a and a.index(name) + 1 < len(a) else default
+
+
+def pending_lines(text: str) -> list:
+    """答えの無い判断待ちの行。節（## ）で書かれた帳簿は、pending の pending.py で、答えの無い節の見出しだけを選ぶ
+    （節の読み方は 1 か所に置く。答えのある節の見出しと、節の中の日付のある行を、1 件と数えない）。
+    pending が無いリポジトリと、節の無い帳簿（表、箇条書き）は、見出し・表・箇条書きの行のうち「答え」の無い行を読む。"""
+    p = Path(__file__).resolve().parents[2] / "pending" / "scripts" / "pending.py"
+    if p.is_file() and re.search(r"^## ", text, re.M):
+        spec = importlib.util.spec_from_file_location("_tidy_pending", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return ["## " + s["title"] for s in mod.open_items(text)]
+    return [x for x in text.splitlines() if x.lstrip().startswith(("|", "-", "##")) and "答え" not in x]
 
 
 def main() -> int:
@@ -139,9 +153,9 @@ def main() -> int:
     pend = Path("docs/reports/pending.md")
     if pend.exists():
         old = []
-        for line in pend.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in pending_lines(pend.read_text(encoding="utf-8", errors="replace")):
             m = re.search(r"(20\d\d-\d\d-\d\d)", line)
-            if m and line.lstrip().startswith(("|", "-", "##")) and "答え" not in line:
+            if m:
                 try:
                     d = datetime.strptime(m.group(1), "%Y-%m-%d").replace(tzinfo=timezone.utc)
                 except ValueError:
