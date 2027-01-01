@@ -16,6 +16,8 @@ description: 自律開発が脇に置いた判断待ち（docs/reports/pending.m
 ```
 
 答えのない項目だけを、番号・見出し・何を決めてほしいか・推す案で出す。
+「答え:」の行が無い項目も、答え待ちに数える（「反映済み」と書いた項目は除く）。
+読めないリポジトリは「読めない（理由）」と出し、件数に数えず、終了コードを 3 にする。
 対象のリポジトリは、long-dev の Routine が付いているもの（`list_triggers` の名前から取る）。
 
 ## 答える
@@ -24,7 +26,7 @@ description: 自律開発が脇に置いた判断待ち（docs/reports/pending.m
 .claude/skills/pending/scripts/pending.py answer <owner/repo> <番号> <答え>
 ```
 
-- `docs/reports/pending.md` のその項目の「答え:」に、答えと日付を書く
+- `docs/reports/pending.md` のその項目の「答え:」に、答えと日付を書く（行が無ければ足す）
 - ブランチ `claude/ANSWER-<番号>-<日付>` で PR を作り、squash でマージする。文書だけなので CI は走らない（走る設定のリポジトリでは `.claude/` と `docs/` を paths-ignore にしてある）
 - 答えはユーザーの言葉のまま書く。選択肢の記号だけなら「A」でよい。言い換えない
 
