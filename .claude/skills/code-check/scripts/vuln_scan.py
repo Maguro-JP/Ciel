@@ -5,8 +5,8 @@
 ruff があれば flake8-bandit の S の規則も使い（astral-sh/ruff、MIT）、無くてもここの正規表現だけで動く。
 正規表現を必ず動かすのは、ruff の無いリポジトリ（配った先）でも同じ穴を見つけるため。
 
-実績のあるツールを先に使う（bandit、semgrep、ruff の S、pip-audit、npm audit）。ツールの無い言語だけ、ここの正規表現で補う。
-JS と TS は、semgrep があっても、semgrep が何も出さなかった行を正規表現で見る（semgrep の規則の束に無い型を、落とさないため）。
+実績のあるツールを先に使う（bandit、semgrep、ruff の S、pip-audit、npm audit）。ツールの無い言語は、ここの正規表現で補う。
+ツールのある言語も、ツールが何も出さなかった行と、ツールより重く見た行は、正規表現で見る（ツールの規則の束に無い型を、落とさないため）。
 --regex を付けると正規表現も全部動かす（ツールの取りこぼしを見たいとき）。
 
 使い方: vuln_scan.py [root] [--diff <base>] [--json] [--no-ruff] [--regex]
@@ -547,28 +547,27 @@ def scan(root: Path, files: list, use_ruff: bool = True, force_regex: bool = Fal
     covered = {".py": have["bandit"] or have["ruff"]} | {e: have["semgrep"] for e in JS}
     regex_exts = {e for e in ALL if force_regex or not covered.get(e, False)}  # .sh は常に（ツールの穴の型は shellcheck が見ない）
     extra = {f for f in unseen if Path(f).suffix.lower() in JS - regex_exts}  # Python は、bandit か ruff か、上の regex_exts が見る
-    # semgrep が見た JS と TS も、正規表現で見る。出すのは、semgrep が何も出さなかった行だけ（同じ所を 2 回出さない）。
-    # semgrep の規則の束に無い型（SQL の組み立て など）が、semgrep を入れると見つからなくなっていた
-    quiet = JS - regex_exts if have["semgrep"] else set()
-    told = {(f.path, f.line) for f in findings}
-    more = 0
-    if regex_exts or extra or quiet:
-        for rel in code_files(files, ALL):
-            ext = Path(rel).suffix.lower()
-            whole = ext in regex_exts or rel in extra
-            if not whole and ext not in quiet:
-                continue
-            text = read_text(root / rel)
-            if text is None:
-                continue
-            found = scan_text(rel, text, is_test(rel))
-            if not whole:
-                found = [f for f in found if (f.path, f.line) not in told]
-                more += len(found)
-            findings += found
-        names = sorted(e.lstrip(".") for e in regex_exts) + ([f"semgrep が見なかった {len(extra)} 本"] if extra else []) \
-            + ([f"semgrep が出さなかった行 {more} 件"] if more else [])
-        used.append("正規表現（" + "、".join(names) + "）")
+    # ツールが見た言語も、正規表現で見る。出すのは、ツールが何も出さなかった行と、ツールより重く見た行だけ（同じ所を 2 回出さない）。
+    # ツールの規則の束に無い型（JS の SQL の組み立て、Python の平文の URL など）が、ツールを入れると見つからなくなっていた
+    rank = {"重大": 3, "注意": 2, "情報": 1}
+    told = {}
+    for f in findings:
+        told[(f.path, f.line)] = max(told.get((f.path, f.line), 0), rank.get(f.sev, 0))
+    more = heavier = 0
+    for rel in code_files(files, ALL):
+        whole = Path(rel).suffix.lower() in regex_exts or rel in extra
+        text = read_text(root / rel)
+        if text is None:
+            continue
+        found = scan_text(rel, text, is_test(rel))
+        if not whole:
+            found = [f for f in found if rank.get(f.sev, 0) > told.get((f.path, f.line), 0)]
+            heavier += sum((f.path, f.line) in told for f in found)
+            more += sum((f.path, f.line) not in told for f in found)
+        findings += found
+    names = sorted(e.lstrip(".") for e in regex_exts) + ([f"semgrep が見なかった {len(extra)} 本"] if extra else []) \
+        + ([f"ツールが出さなかった行 {more} 件"] if more else []) + ([f"ツールより重く見た行 {heavier} 件"] if heavier else [])
+    used.append("正規表現（" + "、".join(names) + "）")
     deps = dependency_findings(root, missing) if not diff_mode or any(Path(f).name in MANIFESTS for f in files) else []
     if diff_mode:
         for f in deps:

@@ -530,7 +530,7 @@ class SemgrepTargets(unittest.TestCase):
         self.assertEqual(len(calls), 1, calls)
         self.assertEqual(self.sql(findings), {("a.js", "V10")})
         self.assertFalse(any("見なかった" in u for u in used), used)
-        self.assertTrue(any("semgrep が出さなかった行 1 件" in u for u in used), used)
+        self.assertTrue(any("ツールが出さなかった行 1 件" in u for u in used), used)
         # semgrep が出した行には、正規表現を重ねない（同じ所を 2 回出さない）
         findings, used, _ = self.scan(src, FAKE_SEMGREP_HIT="a.js:2")
         self.assertEqual([f.id for f in findings if f.path == "a.js"], ["fake-sql"])
@@ -610,11 +610,20 @@ class ToolsThatGiveNothing(unittest.TestCase):
         self.assertEqual([m.split("（")[0] for m in self.gave_nothing(missing)], ["bandit", "ruff"])
         self.assertFalse({"bandit", "ruff"} & set(used), used)
         self.assertIn("V02", {f.id for f in findings})
-        # 片方が結果を出せば（検出が無い回の、空の結果）、Python はその道具が見た物で、正規表現を重ねない
-        findings, used, missing = self.scan(src, {"bandit": {"out": json.dumps({"results": []})}, "ruff": crash})
+        # 片方が結果を出せば、Python はその道具が見た物。道具が同じ重さで出した行には、正規表現を重ねない（同じ所を 2 回出さない）
+        hit = {"results": [{"filename": "b.py", "line_number": 5, "issue_severity": "HIGH", "test_id": "B602", "issue_text": "x"}]}
+        findings, used, missing = self.scan(src, {"bandit": {"out": json.dumps(hit)}, "ruff": crash})
         self.assertIn("bandit", used)
         self.assertEqual([m.split("（")[0] for m in self.gave_nothing(missing)], ["ruff"])
-        self.assertNotIn("V02", {f.id for f in findings})
+        self.assertEqual([f.id for f in findings], ["B602"])
+        # 道具が何も出さなかった行と、道具より重く見た行は、正規表現で見る（道具の規則の束に無い型を、落とさない）
+        findings, used, _ = self.scan(src, {"bandit": {"out": json.dumps({"results": []})}, "ruff": crash})
+        self.assertEqual([(f.id, f.sev) for f in findings], [("V02", "重大")])
+        self.assertTrue(any("ツールが出さなかった行 1 件" in u for u in used), used)
+        hit["results"][0]["issue_severity"] = "LOW"
+        findings, used, _ = self.scan(src, {"bandit": {"out": json.dumps(hit)}, "ruff": crash})
+        self.assertEqual(sorted((f.id, f.sev) for f in findings), [("B602", "注意"), ("V02", "重大")])
+        self.assertTrue(any("ツールより重く見た行 1 件" in u for u in used), used)
 
     def test_dependency_findings_survive_warnings_after_the_json(self):
         doc = {"dependencies": [{"name": "requests", "version": "2.19.0", "vulns": [{"id": "PYSEC-2018-28", "fix_versions": ["2.20.0"]}]}], "fixes": []}
@@ -636,6 +645,94 @@ class ToolsThatGiveNothing(unittest.TestCase):
         findings, _, missing = self.scan(files, {"npm": {"out": json.dumps(ok) + "\n", "err": "npm warn x\n", "code": 1}})
         self.assertEqual([(f.id, f.sev) for f in findings], [("D02", "重大")])
         self.assertEqual(self.gave_nothing(missing), [])
+
+
+NV = "--no" + "-verify"  # 検査を飛ばす呼び出しと、鍵の直書きの形を、試験のファイルにそのまま書かない（ほかの検査が、このファイルで鳴る）
+PW = "pass" + "word"
+SAMPLES = [  # （拡張子、型、危ない行の番号、中身）。型（PATTERNS）を足したら、ここにも見本を 1 つ足す
+    (".py", "V01", 3, "import sys\ndef run(expr):\n    return eval(expr)\n"),
+    (".py", "V02a", 3, "import subprocess\ndef run(cmd):\n    return subprocess.run(cmd, sh" + "ell=True)\n"),
+    (".py", "V02b", 3, "import os\ndef run(name):\n    os.system('ls ' + name)\n"),
+    (".py", "V03", 3, "import pickle\ndef load(data):\n    return pickle.loads(data)\n"),
+    (".py", "V04", 3, "import yaml\ndef load(text):\n    return yaml.load(text)\n"),
+    (".py", "V05", 3, "import requests\ndef get(url):\n    return requests.get(url, verify=False, timeout=5)\n"),
+    (".py", "V06", 3, "import requests\ndef get():\n    return requests.get('http://api.example.com/v1/users', timeout=5)\n"),
+    (".py", "V07", 3, "import tempfile\ndef name():\n    return tempfile.mktemp()\n"),
+    (".py", "V08", 3, "import hashlib\ndef digest(password):\n    return hashlib.md5(password.encode()).hexdigest()\n"),
+    (".py", "V09", 3, "import random\ndef make_token():\n    token = random.randint(0, 999999)\n    return token\n"),
+    (".py", "V10", 2, "def find(cur, uid):\n    cur.execute('SELECT * FROM users WHERE id = ' + uid)\n"),
+    (".py", "V11a", 3, "from flask import Flask\napp = Flask(__name__)\napp.run(debug=True)\n"),
+    (".py", "V11b", 3, "from flask import Flask\napp = Flask(__name__)\napp.run(host='0.0.0.0')\n"),
+    (".py", "V12", 3, "from fastapi.middleware.cors import CORSMiddleware\ndef setup(app):\n    app.add_middleware(CORSMiddleware, allow_origins=['*'])\n"),
+    (".py", "V13a", 3, "from markupsafe import Markup\ndef render(user_html):\n    return Markup(user_html)\n"),
+    (".py", "V13b", 1, "TEMPLATE = '<p>{{ user_html | safe }}</p>'\n"),
+    (".py", "V15", 4, "import tarfile\ndef unpack(path, dest):\n    with tarfile.open(path) as tar:\n        tar.extractall(dest)\n"),
+    (".py", "V16", 3, "import os\ndef open_up(path):\n    os.chmod(path, 0o777)\n"),
+    (".py", "V17", 4, "def load(f):\n    try:\n        return f()\n    except:\n        pass\n"),
+    (".py", "V18", 2, "def delete(user, item):\n    assert user.is_admin\n    item.delete()\n"),
+    (".py", "V19", 1, "CMD = 'git push " + NV + " origin main'\n"),
+    (".py", "V20", 2, "def connect():\n    " + PW + " = 'hunter2hunter'\n    return " + PW + "\n"),
+    (".py", "V21", 3, "import xml.etree.ElementTree as ET\ndef read(path):\n    return ET.parse(path)\n"),
+    (".py", "V22", 3, "import requests\ndef get(url):\n    return requests.get(url)\n"),
+    (".js", "V01", 4, "const express = require('express');\nconst app = express();\napp.get('/run', (req, res) => {\n  res.send(String(eval(req.query.code)));\n});\n"),
+    (".js", "V02", 3, "const { exec } = require('child_process');\nfunction list(dir) {\n  exec('ls ' + dir, (err, out) => console.log(out));\n}\n"),
+    (".js", "V05", 2, "const https = require('https');\nconst agent = new https.Agent({ rejectUnauthorized: false });\n"),
+    (".js", "V06", 2, "async function load() {\n  return fetch('http://api.example.com/v1/users');\n}\n"),
+    (".js", "V08", 3, "const crypto = require('crypto');\nfunction digest(password) {\n  return crypto.createHash('md5').update(password).digest('hex');\n}\n"),
+    (".js", "V09", 2, "function makeToken() {\n  const token = Math.random().toString(36).slice(2);\n  return token;\n}\n"),
+    (".js", "V10", 6, "const express = require('express');\nconst db = require('./db');\nconst app = express();\napp.get('/user', (req, res) => {\n  const id = req.query.id;\n"
+                      "  db.query('SELECT * FROM users WHERE id = ' + id, (err, rows) => res.json(rows));\n});\n"),
+    (".js", "V12", 2, "const cors = require('cors');\nmodule.exports = cors({ origin: '*' });\n"),
+    (".js", "V13b", 1, "const TEMPLATE = '<p>{{ user_html | safe }}</p>';\n"),
+    (".js", "V14a", 2, "function show(el, req) {\n  el.innerHTML = req.query.name;\n}\n"),
+    (".js", "V14b", 2, "function show(text) {\n  document.write(text);\n}\n"),
+    (".js", "V16", 2, "const fs = require('fs');\nfs.chmod('/srv/app/data', 0o777, () => {});\n"),
+    (".js", "V17", 2, "function load(f) {\n  try { return f(); } catch (e) {}\n}\n"),
+    (".js", "V19", 1, "const cmd = 'git push " + NV + " origin main';\n"),
+    (".js", "V20", 1, "const " + PW + " = 'hunter2hunter';\nmodule.exports = { " + PW + " };\n"),
+]
+
+
+class NothingIsLostWithTools(unittest.TestCase):
+    """ツールのある経路が、正規表現だけの経路より、見つける物と重さを減らさないか。型ごとの見本を、両方の経路に流して比べる。
+    ツールが動けば、その言語は見た物と数えて、ツールの規則の束に無い型（JS の SQL の組み立て、Python の平文の URL と CORS の全開）を落としていた。
+    ツールの入っていない環境では、どちらの経路も正規表現なので、同じになる。"""
+
+    RANK = {"重大": 3, "注意": 2, "情報": 1}
+
+    def worst(self, findings, rel, line):
+        return max((self.RANK.get(f.sev, 0) for f in findings if f.path == rel and f.line == line), default=0)
+
+    def compare(self, hide=()):
+        import tools
+        real = tools.find
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(tools, "find", lambda name, *a, **k: None if name in hide else real(name, *a, **k)):
+            root, rows = Path(d), []
+            for ext, vid, line, text in SAMPLES:
+                rel = f"{ext[1:]}_{vid.lower()}{ext}"
+                (root / rel).write_text(text, encoding="utf-8")
+                rows.append((rel, line, text))
+            findings, used, _ = vuln_scan.scan(root, sorted(r[0] for r in rows))
+        for rel, line, text in rows:
+            with self.subTest(sample=rel, hide=hide, used=used):
+                want = self.worst(vuln_scan.scan_text(rel, text), rel, line)
+                self.assertGreater(want, 0, "見本が、正規表現の経路で出ない")
+                self.assertGreaterEqual(self.worst(findings, rel, line), want)
+
+    def test_with_every_tool_that_is_installed(self):
+        self.compare()
+
+    def test_with_ruff_only(self):
+        self.compare(hide=("bandit", "semgrep"))  # ruff は、握りつぶしと assert を正規表現に任せ、debug=True と 777 の権限を注意にする
+
+    def test_with_bandit_only(self):
+        self.compare(hide=("ruff", "semgrep"))
+
+    def test_every_pattern_has_a_sample(self):
+        seen = {(vid[:3], ext) for ext, vid, _, _ in SAMPLES}
+        for pid, exts, *_ in vuln_scan.PATTERNS:
+            with self.subTest(id=pid, exts=sorted(exts)):
+                self.assertTrue(any((pid, e) in seen for e in exts), "型を足したら、SAMPLES にも見本を足す（ツールのある経路に流して、減らないことを見る）")
 
 
 if __name__ == "__main__":

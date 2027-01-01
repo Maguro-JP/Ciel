@@ -23,7 +23,8 @@
 ## 無いときの補い
 
 - Python の脆弱性の型: bandit も ruff も無ければ、`vuln_scan.py` の正規表現（`patterns.md` の V 番号）
-- JS/TS の脆弱性の型: semgrep が無ければ、同じ正規表現。semgrep があっても、semgrep が何も出さなかった行は、同じ正規表現で見る（semgrep の規則の束に無い型を、落とさないため。SQL の組み立ては、registry の p/security-audit にも、同梱の規則にも無かった）
+- JS/TS の脆弱性の型: semgrep が無ければ、同じ正規表現
+- ツールのある言語も、ツールが何も出さなかった行と、ツールより重く見た行は、同じ正規表現で見る（ツールの規則の束に無い型を、落とさないため。型ごとの見本を流すと、JS の SQL の組み立てや、Python の平文の URL と CORS の全開が、ツールのある経路で出なかった）。型を足すときは、`test_vuln_scan.py` の SAMPLES に見本を足す
 - シェルの構文: shellcheck が無ければ `bash -n`
 - 鍵の漏洩: detect-secrets も gitleaks も無ければ、secret-leak-check の `scan.py`（常に併用）
 - 出力の先頭の `ツール:` の行に、何で見て何が無かったかを必ず出す。無い物を黙って飛ばさない
