@@ -1,0 +1,54 @@
+# スキルの見直しの記録
+
+全スキルを順番に見直した日と、所見の数と、見直したときの中身の控え（ハッシュの先頭）です。`skills.py review` が読み、`skills.py review --mark <名前>=<所見の数>` が書きます（skill-upkeep の 3）。
+
+| スキル | 見直した日 | 所見 | 中身 |
+|---|---|---|---|
+| actions-watch | 2027-01-02 | 1 | 8a3b24079acd |
+| auto-dev | 2027-01-02 | 3 | 644700d3d84a |
+| background-first | 2027-01-02 | 3 | 6a3a0e619206 |
+| bug-first | 2027-01-02 | 2 | c84694037492 |
+| bug-squad | 2027-01-02 | 3 | 47e543af7c98 |
+| ci-triage | 2027-01-02 | 4 | a7fc0ad55ac6 |
+| code-check | 2027-01-02 | 2 | 10880549a6ab |
+| common-sense | 2027-01-02 | 1 | 93de44688e86 |
+| content-audit | 2027-01-02 | 0 | 1b850068c6eb |
+| desktop-app | 2027-01-02 | 0 | 8383df1a4cf7 |
+| dev-report | 2027-01-02 | 1 | bac664124f18 |
+| docs-upkeep | 2027-01-02 | 1 | 62dc08137c61 |
+| feedback-session | 2027-01-02 | 7 | fc8cecd10c43 |
+| finish-first | 2027-01-02 | 2 | 1de1bf1e887b |
+| follow-instructions | 2027-01-02 | 4 | 521db75be5a4 |
+| handoff-talk | 2027-01-02 | 0 | b07e4535a456 |
+| ja-proofread | 2027-01-02 | 4 | 61b91594554c |
+| lessons | 2027-01-02 | 2 | dee1e14f5d62 |
+| long-dev | 2027-01-02 | 0 | a18203014bb1 |
+| no-fake | 2027-01-02 | 1 | 3ce33ea2aa14 |
+| patrol | 2027-01-02 | 2 | 890a753b5fe9 |
+| pending | 2027-01-02 | 4 | f38652e660d9 |
+| prompt-from-context | 2027-01-02 | 1 | 7012cc03f929 |
+| readme-showcase | 2027-01-02 | 3 | 62522f363330 |
+| repo-bootstrap | 2027-01-02 | 7 | 3eb096be4dfe |
+| repo-management | 2027-01-02 | 2 | 26968d168bf9 |
+| research-to-tech | 2027-01-02 | 0 | ad2505da2630 |
+| scheduler | 2027-01-02 | 5 | 6370a2079ddc |
+| secret-leak-check | 2027-01-02 | 3 | 1b2be4be9aa3 |
+| self-learn | 2027-01-02 | 1 | c06d723afd44 |
+| session-watch | 2027-01-02 | 2 | ef0f4678bd19 |
+| shared-models | 2027-01-02 | 0 | c105eee15285 |
+| skill-audit | 2027-01-02 | 2 | 139dc1a54a92 |
+| skill-master | 2027-01-02 | 1 | 8eca551d2385 |
+| skill-request | 2027-01-02 | 0 | fc163adb96d2 |
+| skill-sync | 2027-01-02 | 3 | 947f86f42295 |
+| skill-upkeep | 2027-01-02 | 3 | 6c39a9a592b7 |
+| solo-pr-flow | 2027-01-02 | 8 | 2bd66f8296e3 |
+| tidy | 2027-01-02 | 6 | e60df66f8e56 |
+| token-efficiency | 2027-01-02 | 4 | e345c9c19c42 |
+| ui-design | 2027-01-02 | 0 | c6f8edb3b6c0 |
+| user-emotion | 2027-01-02 | 1 | e3fcf941e139 |
+| user-terms | 2027-01-02 | 1 | 5017a2cb4c54 |
+| verify-before-done | 2027-01-02 | 2 | d93c4519db81 |
+| vuln-watch | 2027-01-02 | 3 | 85b886dc6cf5 |
+| work-style | 2027-01-02 | 2 | 6a6fd4d409fa |
+| work-together | 2027-01-02 | 0 | 851ac1d917db |
+| workspace-policy | 2027-01-02 | 3 | bfa850a2c467 |
