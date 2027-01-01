@@ -84,7 +84,7 @@ def main() -> int:
                 if not (doc.parent / t).exists() and not (root / t).exists():
                     errors.append(f"{rel}:{n} 壊れたリンク: {target}")
             for pth in BACKTICK_PATH.findall(line) if rel.name != "SOURCES.md" and not in_fence else []:  # 出典の表は相手のリポジトリの場所を書く
-                if pth.startswith("~") or any(c in pth for c in "<>*$") or re.search(r"[A-Z]{3,}", pth):
+                if pth.startswith("~") or any(c in pth for c in "<>*$") or re.search(r"YYYY|NNN", pth):
                     continue  # ひな形（YYYY など）と置き換えの印は見ない
                 if not mentioned_exists(root, doc, pth):
                     errors.append(f"{rel}:{n} 無いファイルへの言及: {pth}")

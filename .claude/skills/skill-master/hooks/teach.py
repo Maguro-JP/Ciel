@@ -125,6 +125,7 @@ def mark(st: dict, name: str, via: str, ev: dict, whole: bool = True) -> None:
     if via == "Read" and isinstance(cur, dict) and cur.get("via") == "Skill" and cur.get("h") == sk.digest(name):
         return
     st["loaded"][name] = {"t": round(time.time()), "via": via, "h": sk.digest(name)}
+    st.get("told", {}).pop(name, None)   # 呼んだら、知らせた控えを外す（残すと、呼んだあとに中身が変わっても、もう 1 回知らせない）
 
 
 def pick(st: dict, names) -> list:

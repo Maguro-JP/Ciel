@@ -23,8 +23,8 @@ description: 作った物のバグやクラッシュ・不具合や脆弱性・�
 | いつ | 何が | 何を | 止めるか |
 |---|---|---|---|
 | 書き込みのたび | `hooks/code_nudge.py`（PostToolUse Edit、Write、MultiEdit） | そのファイルの構文と重大の型だけ。1 秒以内 | 止めない。重大だけ 1 行差し込む |
-| PR の前・マージの前 | verify-before-done の precheck.py | 差分のファイルで 3 本 | 重大で NG。pr_gate.py が PR と main への push を止める |
-| 月に 1 回、公開の前 | repo-management の repo_check.py | 木全体で 3 本（段 10〜12） | 表にする。公開の前は `--history` で履歴の鍵も |
+| PR の前・マージの前 | verify-before-done の precheck.py | 差分のファイルで 3 本 | 重大で NG。pr_gate.py が PR（`gh pr create` と MCP）と main への push を、actions-watch の ci_merge_gate.py が `gh api` の PR の作成とマージを止める |
+| 月に 1 回、公開の前 | repo-management の repo_check.py | 木全体で 3 本（段 10〜12） | 表にする。公開の前は、repo_check.py とは別に `scripts/code_check.py --history` で履歴の鍵も |
 
 ## 手順
 

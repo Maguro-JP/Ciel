@@ -111,7 +111,7 @@ def cmd_answer(repo, which, answer):
     with tempfile.TemporaryDirectory() as d:
         subprocess.run(["git", "clone", "-q", "--depth", "1", "-b", default, f"https://github.com/{repo}.git", d], check=True)
         (Path(d) / FILE).write_text(new, encoding="utf-8")
-        msg = f"判断待ち {s['num']} に答えを書く: {s['name'][:40]}"
+        msg = f"ANSWER {s['num']}: {s['name'][:40]}"
         subprocess.run(["git", "-C", d, "checkout", "-q", "-b", branch], check=True)
         subprocess.run(["git", "-C", d, "commit", "-q", "-am", msg], check=True)
         subprocess.run(["git", "-C", d, "push", "-q", "-u", "origin", branch], check=True)

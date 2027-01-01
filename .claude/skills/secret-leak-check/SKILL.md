@@ -36,10 +36,10 @@ description: 機密情報が漏れていないか調べるとき。「秘密情�
 `scripts/scan.py` を使う。
 
 ```bash
-scripts/scan.py --tree              # 作業ツリー
-scripts/scan.py --diff              # 未コミットの変更
-scripts/scan.py --diff main..HEAD   # 範囲を指定
-scripts/scan.py --history           # 全コミットの履歴
+.claude/skills/secret-leak-check/scripts/scan.py --tree              # 作業ツリー
+.claude/skills/secret-leak-check/scripts/scan.py --diff              # 未コミットの変更
+.claude/skills/secret-leak-check/scripts/scan.py --diff main..HEAD   # 範囲を指定
+.claude/skills/secret-leak-check/scripts/scan.py --history           # 全コミットの履歴
 ```
 
 検出があれば終了コード 1。深刻度は `high`（ほぼ確実に本物の形式）と

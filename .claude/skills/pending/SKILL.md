@@ -33,7 +33,8 @@ description: 自律開発が脇に置いた判断待ち（docs/reports/pending.m
 
 ```
 create_trigger(name="判断待ちの答え（<repo>）", run_once_at=<数分後>, persistent_session_id=<long-dev のセッション>,
-  prompt="docs/reports/pending.md の判断待ち <番号> に答えが入った。git fetch origin <デフォルトブランチ> して取り込み、その件を進める。")
+  prompt="docs/reports/pending.md の判断待ち <番号> に答えが入った。git fetch origin <デフォルトブランチ> して取り込み、その件を進める。",
+  initiation="own_followup")
 ```
 
 送った1回きりの Routine は、実行されたあと一覧に残る。次に見たときに消す（`scheduler` の「掃除する」）。

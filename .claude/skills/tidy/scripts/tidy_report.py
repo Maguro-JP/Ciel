@@ -124,7 +124,7 @@ def main() -> int:
             out.append("")
         except ValueError:
             pass
-    out.append("一回きりの Routine は `list_triggers`（recurring=false）で見て、実行済みのものを消す。")
+    out.append("一回きりの Routine は `list_triggers`（recurring=false、include_completed=true）で見て、実行済みのものを消す。")
     print("\n".join(out))
     return 0
 
