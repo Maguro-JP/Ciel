@@ -48,7 +48,6 @@ def run_hook(cmd: str, cwd: Path) -> int:
 
 def main():
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-    rows = []
     claude_md = root / "CLAUDE.md"
     n_claude = len(claude_md.read_text(errors="replace")) if claude_md.exists() else 0
     descs = []

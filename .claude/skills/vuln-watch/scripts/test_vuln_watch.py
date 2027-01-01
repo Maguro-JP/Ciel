@@ -110,7 +110,7 @@ class Scan(unittest.TestCase):
     def test_offline_scan_uses_cache_and_reports(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            repo = make_repo(root / "src")
+            make_repo(root / "src")
             cache, state = root / "cache", root / "state"
             (cache / "vulns").mkdir(parents=True)
             # OSV の答えの写し。requests 2.25.0 に 1 件、ほかは無し

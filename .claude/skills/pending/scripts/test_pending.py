@@ -135,7 +135,7 @@ class SameCount(unittest.TestCase):
             (repo / "docs/reports").mkdir(parents=True)
             (repo / "docs/reports/pending.md").write_text(TEXT, encoding="utf-8")
             for a in (["init", "-q", "-b", "main"], ["add", "docs/reports/pending.md"],
-                      ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"],
+                      ["-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"],
                       ["update-ref", "refs/remotes/origin/main", "HEAD"]):
                 subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
             o = observe.observe(repo, "2000-01-01", set(), fetch=False)
