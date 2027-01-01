@@ -93,6 +93,11 @@ def open_items(text):
     return [s for s in sections(text) if not s["ans"] and not any(DONE.search(x) for x in [s["title"], *s["lines"]])]
 
 
+def answered_items(text):
+    """答えがあって、まだ「反映済み」でない項目。feedback-session の fanout.py が、これを呼んで作業にする。"""
+    return [s for s in sections(text) if s["ans"] and not any(DONE.search(x) for x in [s["title"], *s["lines"]])]
+
+
 def pick(lines, *keys):
     for l in lines:
         if any(k in l for k in keys):

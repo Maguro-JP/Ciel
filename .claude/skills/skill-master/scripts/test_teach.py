@@ -137,6 +137,15 @@ class Scenes(Base):
         self.skill_md("scheduler").write_text(self.skill_md("scheduler").read_text(encoding="utf-8") + "\n足した行。\n", encoding="utf-8")
         self.assertIn("scheduler は、呼んだあとに中身が変わった", self.pre("mcp__x__create_trigger"))
 
+    def test_skill_told_before_the_call_is_told_again_after_it_changes(self):
+        """知らせを受けてから呼んだスキルも、SKILL.md が変わったら、もう 1 回知らせる（B-138）。
+        知らせた控えが残ったままだと、1 つの文脈で 1 回の決まりに当たって、変わったことが伝わらない。"""
+        self.assertIn("scheduler", self.pre("mcp__x__create_trigger"))
+        self.post("Skill", skill="scheduler")
+        self.assertEqual(self.pre("mcp__x__create_trigger"), "")
+        self.skill_md("scheduler").write_text(self.skill_md("scheduler").read_text(encoding="utf-8") + "\n足した行。\n", encoding="utf-8")
+        self.assertIn("scheduler は、呼んだあとに中身が変わった", self.pre("mcp__x__create_trigger"))
+
     def test_partial_read_does_not_stop_the_telling(self):
         """一部だけ読んだ形（Bash の sed や grep、範囲を指定した Read）は、使われ方に数えるだけで、知らせを止めない
         （手順の全部は文脈に入っていない）。全文の Read は、読んだ物として控える。書き換える形（sed -i）は数えない。"""

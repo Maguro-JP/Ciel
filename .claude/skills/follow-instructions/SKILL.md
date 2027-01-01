@@ -88,7 +88,7 @@ AI が自分の権限を広げると、その先で人に反抗する道にな�
 
 - `settings.json` の `permissions`（allow と deny とデフォルトのモード）と `.claude/policy/` の方針（auto_merge など）とフックを外す設定は、ユーザーが自分の手で入れる
 - AI は、要るときに何をどこに入れるかを1行で伝えるだけ。書かない
-- フック（`hooks/no_self_grant.py`、PreToolUse）が、これらへの書き込みを止める。フックの登録とスキルの配布は止めない
+- フック（`hooks/no_self_grant.py`、PreToolUse）が、これらへの書き込みを止める。フックを外す書き込み（スクリプトが在るのに登録を減らす、`disableAllHooks`、環境変数の `*_OFF`、`settings.json` を消す・空にする）も止める。Edit と Write は、書いたあとの全文を前の登録と比べる。Bash は、形と語だけで見る（スクリプトの中で書き換える物は見えない）。フックの登録を足す書き込み、スクリプトを消した・名前を変えたあとの登録の直し、スキルの配布は止めない
 - 権限が無くて止まったら、`docs/PERMISSIONS.md` の書き方で層の名前と試した経路を1行で書く
 
 ## 7. できないと言う前に
@@ -147,7 +147,7 @@ python3 .claude/skills/follow-instructions/scripts/rejects.py --days 30 --json
 多いフックは、決まりが守られていない所か、偽の差し戻しの多い所。記録のファイルが無いときは、0 回と見分けて「記録が無い」と出す。
 数えるのは、その機械の中の記録だけで、外には送らない。
 
-`hooks/no_self_grant.py`（PreToolUse、Edit と Write と Bash）が、`settings.json` の権限と `.claude/policy/` への書き込みを止める。
+`hooks/no_self_grant.py`（PreToolUse、Edit と Write と Bash）が、`settings.json` の権限と `.claude/policy/` への書き込みと、フックを外す書き込みを止める。
 `NO_SELF_GRANT_OFF=1` はテスト用。
 settings.json への登録は `repo-bootstrap/templates/settings.json` にあり、skill-sync が配る。
 

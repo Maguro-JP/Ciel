@@ -34,7 +34,7 @@ Routine の1回の起動は1セッション分のトークンを使う。回数�
 
 上の表の 3 行目のときだけ、次の順で作る。1 行目と 2 行目のときは 1 を飛ばし、2 から行う。
 
-1. `create_session` に `source_url`（対象リポジトリの URL）と、元のセッションの設定（`get_session` で取った自分の `permission_mode` をそのまま）、`model` と `effort`（feedback-session の `references/models.md` の表の値）、`tags`（`ciel:<skill>:<repo>`。消すときの目印）を渡してセッションを作る。返答の `session_context.sources` にそのリポジトリが入っていることを見る。作ったら 🔵 で 1 行知らせ、上げるかはユーザーが決める（feedback-session の表）
+1. `create_session` に `source_url`（対象リポジトリの URL）と、元のセッションの設定（`get_session` で取った自分の `permission_mode` をそのまま）、`model` と `effort`（`.claude/skills/feedback-session/references/models.md` の表の値）、`tags`（`ciel:<skill>:<repo>`。消すときの目印）を渡してセッションを作る。返答の `session_context.sources` にそのリポジトリが入っていることを見る。作ったら 🔵 で 1 行知らせ、上げるかはユーザーが決める（feedback-session の表）
 2. `create_trigger` に cron とプロンプトを渡す。紐づけ先は上の表のとおり（今のセッションなら `persistent_session_id` を付けない。ユーザーの別のセッションか 1 で作ったセッションなら、その session_id を `persistent_session_id` に）。`create_new_session_on_fire` は使わない
 3. `fire_trigger` で1回起動する
 4. `scripts/check.sh <owner/repo> <ブランチの一部>` でリポジトリ側にブランチかコミットが増えるのを待つ。増えたら「動く」。増えなければ Routine を無効にして原因を見る
@@ -46,13 +46,13 @@ Routine の1回の起動は1セッション分のトークンを使う。回数�
 # 今のセッションに紐づける（そのリポジトリのセッションで頼まれたとき）
 create_trigger(name, prompt, cron_expression, initiation="human_request")
 fire_trigger(trigger_id)
-scripts/check.sh <owner>/<repo> <branch-part>
+.claude/skills/scheduler/scripts/check.sh <owner>/<repo> <branch-part>
 
 # 新しいセッションを紐づけ先にする（ユーザーのセッションが無いとき、ユーザーが新しいセッションでと言ったとき）
 create_session(title, source_url="https://github.com/<owner>/<repo>", model=<models.md の表の model>, effort=<models.md の表のエフォート>, permission_mode=<元のセッションの permission_mode>, tags=["ciel:<skill>:<repo>"])
 create_trigger(name, prompt, cron_expression, persistent_session_id=<session_id>, initiation="human_request")
 fire_trigger(trigger_id)
-scripts/check.sh <owner>/<repo> <branch-part>
+.claude/skills/scheduler/scripts/check.sh <owner>/<repo> <branch-part>
 ```
 
 `connectors` 引数はこの組織では使えない（エラーになる）。渡さない。
