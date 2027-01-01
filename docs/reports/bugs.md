@@ -1996,52 +1996,52 @@
 
 ## B-156 code-check が、入っているのに落ちる道具（semgrep、bandit、ruff、shellcheck、eslint、detect-secrets、gitleaks）を「使った」と出し、見なかったことを知らせない
 - 重さ: 重い
-- 状態: 未修正
+- 状態: 修正済み
 - 見つけた日: 2027-01-02 04:25
 - 知った所: 配布（2026-W53）で、配った先の 1 つの依存（mcp の 2 系）を入れたら、semgrep 1.190.0（mcp==1.29.0 を求める）が起動で落ちるようになり、test_vuln_scan.py が JSONDecodeError で落ちた
 - Issue: #218
 - 症状: code-check が、入っているのに落ちる道具（semgrep、bandit、ruff、shellcheck、eslint、detect-secrets、gitleaks）を「使った」と出し、見なかったことを知らせない
 - 再現の手順: 終了コード 1 で Traceback を出す偽の semgrep を PATH の先頭に置いて vuln_scan.py を動かすと、ツールの行に「使った semgrep」と出る。Python だけのリポジトリでは、semgrep が見なかったことがどこにも出ない。bandit と ruff が両方落ちても、正規表現の補いが動かない
-- 直したコミット:
+- 直したコミット: 1d88778
 - 修正版:
-- 直した日:
+- 直した日: 2027-01-02 05:05
 - 担当: 親のセッション（2027-01-02 04:25）
 
 ## B-157 tools.py --install が、semgrep を開発する物と同じ site-packages（pip --user）に入れるので、道具の依存の版と、開発する物の依存の版がぶつかり、どちらかが動かなくなる
 - 重さ: 重い
-- 状態: 未修正
+- 状態: 修正済み
 - 見つけた日: 2027-01-02 04:25
 - 知った所: 配布（2026-W53）で、配った先の 1 つの依存（mcp の 2 系）を入れたら、semgrep 1.190.0（mcp==1.29.0 を求める）が起動で落ちるようになり、test_vuln_scan.py が JSONDecodeError で落ちた
 - Issue: #219
 - 症状: tools.py --install が、semgrep を開発する物と同じ site-packages（pip --user）に入れるので、道具の依存の版と、開発する物の依存の版がぶつかり、どちらかが動かなくなる
 - 再現の手順: semgrep 1.190.0 は mcp==1.29.0 を求める。mcp>=2.0 を求めるリポジトリで、同じ site-packages に両方を入れると、mcp が 1.29.0 ならそのリポジトリの試験が ImportError で落ち、2 系なら semgrep が ModuleNotFoundError で落ちる。動かない semgrep を pip --user で入れ直すと、pip が mcp を 1.29.0 に下げる
-- 直したコミット:
+- 直したコミット: 1d88778
 - 修正版:
-- 直した日:
+- 直した日: 2027-01-02 05:05
 - 担当: 親のセッション（2027-01-02 04:25）
 
 ## B-158 code-check の vuln_scan.py が、pip-audit の検出を 1 件も出さない（標準エラーの警告の行が JSON の後ろに付いて読めず、0 件として黙って通す）
 - 重さ: 重い
-- 状態: 未修正
+- 状態: 修正済み
 - 見つけた日: 2027-01-02 04:31
 - 知った所: B-156 の直しで、道具の出力の読み方を 1 つずつ確かめた
 - Issue: #220
 - 症状: code-check の vuln_scan.py が、pip-audit の検出を 1 件も出さない（標準エラーの警告の行が JSON の後ろに付いて読めず、0 件として黙って通す）
 - 再現の手順: requirements.txt に requests==2.19.0 だけを書いたディレクトリで vuln_scan.dependency_findings を呼ぶと 0 件が返る。同じ場所で pip-audit を手で動かすと、PYSEC-2018-28 などが JSON で出る。common.run が標準出力と標準エラーをつないで返し、json.loads が後ろの警告の行で落ちて、空の結果に替わる
-- 直したコミット:
+- 直したコミット: 1d88778
 - 修正版:
-- 直した日:
+- 直した日: 2027-01-02 05:05
 - 担当: 親のセッション（2027-01-02 04:31）
 
 ## B-159 code-check の vuln_scan.py が、semgrep が入っていると、JavaScript と TypeScript の SQL の組み立て（V10）を見ない（semgrep の規則の束に無い型を、正規表現も見ないので、検出なしで通る）
 - 重さ: 重い
-- 状態: 未修正
+- 状態: 修正済み
 - 見つけた日: 2027-01-02 05:01
 - 知った所: 配布のあとの直しを、本物の semgrep で確かめた回
 - Issue: #221
 - 症状: code-check の vuln_scan.py が、semgrep が入っていると、JavaScript と TypeScript の SQL の組み立て（V10）を見ない（semgrep の規則の束に無い型を、正規表現も見ないので、検出なしで通る）
 - 再現の手順: Express の処理の中に、SELECT の文に変数を + でつないで db.query に渡す行を書いた app.js を置き、semgrep が入っている環境で vuln_scan.py をその場所に動かすと、検出なしになる。--regex を付けると、V10 の重大が 1 件出る
-- 直したコミット:
+- 直したコミット: 1d88778
 - 修正版:
-- 直した日:
+- 直した日: 2027-01-02 05:05
 - 担当: 親のセッション（2027-01-02 05:01）
